@@ -1,0 +1,7 @@
+{
+  "appId": "app.romely",
+  "appName": "Romely",
+  "webDir": "www",
+  "backgroundColor": "#fbf6ef",
+  "android": { "adjustMarginsForEdgeToEdge": "force" }
+}
