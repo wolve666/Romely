@@ -78,13 +78,13 @@ async function wikiJson(lang, path) {
   return r.json();
 }
 async function placeImage(p) {
-  const key = 'h:' + p.id;
+  const key = 'h2:' + p.id;
   if (imgCache[key]) return imgCache[key];
   for (const lang of ['en', 'it']) {
     try {
       const j = await wikiJson(lang, 'page/summary/' + encodeURIComponent(p.wiki[lang].replace(/ /g, '_')));
       const src = (j.thumbnail && j.thumbnail.source) || (j.originalimage && j.originalimage.source);
-      if (src) { imgCache[key] = src.replace(/\/\d+px-/, '/800px-'); saveImgCache(); return imgCache[key]; }
+      if (src) { imgCache[key] = src.replace(/\/\d+px-/, '/960px-'); saveImgCache(); return imgCache[key]; }
     } catch (e) {}
   }
   return null;
@@ -119,6 +119,8 @@ async function fillPh(el) {
 function setImg(el, src) {
   const img = el.querySelector('img');
   img.onload = () => { img.classList.add('ok'); el.style.animation = 'none'; };
+  // Wikimedia serve solo misure standard: se una misura fallisce riprovo con una più piccola
+  img.onerror = () => { const n = img.src.replace('/960px-', '/500px-').replace('/1280px-', '/960px-'); if (n !== img.src) img.src = n; };
   img.src = src;
 }
 function ph(p, extra = '') {
@@ -502,11 +504,18 @@ function popupHtml(p) {
   return `<div class="popup">${ph(p).replace('data-pid', 'data-pp')}<h4>${esc(tx(p.name))}</h4><div style="font-size:12.5px;color:var(--muted);line-height:1.4">${esc(tx(p.short))}</div><button data-open="${p.id}">${t('open')} ›</button></div>`;
 }
 const isDark = () => window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+// Mappa di base: OpenFreeMap (vettoriale, gratuita, senza chiave). Se WebGL manca, tile raster OpenStreetMap.
+function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } }
+function baseLayer() {
+  const attribution = '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
+  if (window.maplibregl && L.maplibreGL && hasWebGL())
+    return L.maplibreGL({ style: 'https://tiles.openfreemap.org/styles/' + (isDark() ? 'dark' : 'liberty'), attribution, maxZoom: 19 });
+  return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
+}
 function initMap() {
   if (map) { setTimeout(() => map.invalidateSize(), 60); return; }
   map = L.map('map', { zoomControl: false, attributionControl: true }).setView([41.8986, 12.4823], 14);
-  tiles = L.tileLayer(`https://{s}.basemaps.cartocdn.com/rastertiles/${isDark() ? 'dark_all' : 'voyager'}/{z}/{x}/{y}{r}.png`, {
-    maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap © CARTO' }).addTo(map);
+  tiles = baseLayer().addTo(map);
   markersLayer = L.layerGroup().addTo(map);
   routeLayer = L.layerGroup().addTo(map);
   map.on('popupopen', e => {
@@ -608,7 +617,14 @@ function verPill() {
 function bindVer(root) { root.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => checkUpdate(true)); }
 const cmpVer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
 async function fetchLatest() {
-  const r = await fetch(UPDATE_URL + (UPDATE_URL.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' });
+  const url = UPDATE_URL + (UPDATE_URL.includes('?') ? '&' : '?') + 't=' + Date.now();
+  // Nell'app uso la richiesta nativa (niente blocchi CORS dai server di GitHub)
+  if (isNative && Plugins.CapacitorHttp) {
+    const r = await Plugins.CapacitorHttp.get({ url, responseType: 'json' });
+    if (r.status >= 400) throw new Error(r.status);
+    return typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
+  }
+  const r = await fetch(url, { cache: 'no-store' });
   if (!r.ok) throw new Error(r.status);
   return r.json();
 }
