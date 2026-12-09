@@ -3,5 +3,12 @@
   "appName": "Romely",
   "webDir": "www",
   "backgroundColor": "#fbf6ef",
-  "android": { "adjustMarginsForEdgeToEdge": "force" }
+  "android": {
+    "adjustMarginsForEdgeToEdge": "force"
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
 }

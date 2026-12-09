@@ -2,6 +2,7 @@ name: Build APK
 
 on:
   push:
+    branches: [main]
     tags: ['v*']
   workflow_dispatch:
 
@@ -20,12 +21,26 @@ jobs:
       - run: npm ci
       - run: npx cap sync android
       - name: Keystore
+        id: ks
+        env:
+          KS: ${{ secrets.KEYSTORE_B64 }}
+          KP: ${{ secrets.KEYSTORE_PASS }}
         run: |
-          echo "${{ secrets.KEYSTORE_B64 }}" | base64 -d > romely.keystore
-          printf "storeFile=../../romely.keystore\nstorePassword=%s\nkeyAlias=romely\nkeyPassword=%s\n" "${{ secrets.KEYSTORE_PASS }}" "${{ secrets.KEYSTORE_PASS }}" > android/keystore.properties
-      - run: cd android && chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > romely.keystore
+            printf "storeFile=../../romely.keystore\nstorePassword=%s\nkeyAlias=romely\nkeyPassword=%s\n" "$KP" "$KP" > android/keystore.properties
+            echo "signed=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Secret KEYSTORE_B64 mancante: creo un APK di prova (debug)"
+          fi
+      - name: Build firmato
+        if: steps.ks.outputs.signed == '1'
+        run: cd android && chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+      - name: Build di prova
+        if: steps.ks.outputs.signed != '1'
+        run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
       - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') && steps.ks.outputs.signed == '1'
         run: |
           V="${GITHUB_REF_NAME#v}"
           cp android/app/build/outputs/apk/release/app-release.apk "romely-$V.apk"
@@ -37,5 +52,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v4
         with:
-          name: apk
-          path: android/app/build/outputs/apk/release/*.apk
+          name: romely-apk
+          path: android/app/build/outputs/apk/*/*.apk
