@@ -1,0 +1,668 @@
+// Romely: logica dell'app.
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const Cap = window.Capacitor;
+const isNative = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
+const Plugins = (Cap && Cap.Plugins) || {};
+
+const state = {
+  lang: localStorage.getItem('lang') || 'it',
+  tab: 'home',
+  cat: 'all',
+  q: '',
+  favs: JSON.parse(localStorage.getItem('favs') || '[]'),
+  me: null,
+  update: null,
+  factIdx: Math.floor(Math.random() * 1000),
+};
+
+const t = k => (UI[state.lang] && UI[state.lang][k]) || UI.en[k] || k;
+const cl = () => (state.lang === 'it' ? 'it' : 'en'); // lingua di Wikipedia
+const tx = o => (o ? (o[state.lang] || o.en || o.it || '') : '');
+const P = id => PLACES.find(p => p.id === id);
+const DAY_COLORS = ['#c0582e', '#2f7fb5', '#3c8d5a', '#7a4e9c', '#c08a1e'];
+const ICONS = {
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/>',
+  explore: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+  map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  itin: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h3M8 17h6"/>',
+  info: '<rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M9 21l-2-3M15 21l2-3"/><circle cx="9" cy="14.5" r=".6"/><circle cx="15" cy="14.5" r=".6"/>',
+  back: '<path d="m15 5-7 7 7 7"/>',
+  heart: '<path d="M12 20s-7-4.4-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.6-9 9-9 9z"/>',
+  nav: '<path d="m3 11 18-8-8 18-2-8z"/>',
+  pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  locate: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  chev: '<path d="m9 5 7 7-7 7"/>',
+  walk: '<circle cx="13" cy="4" r="2"/><path d="m9 21 3-7 3 3v5M8 11l3-4 3 2 3 1M12 14l-1-4"/>',
+  metro: '<rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M9 21l-2-3M15 21l2-3"/>',
+  ticket: '<path d="M3 8a2 2 0 0 0 0 4v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4a2 2 0 0 0 0-4V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z"/><path d="M14 4v14" stroke-dasharray="2 2"/>',
+  plane: '<path d="M10 14 3 12l1-2 7 1 4-6h2l-2 7 5 1 1-2h2l-1 4 1 4h-2l-1-2-5 1 2 7h-2l-4-6-7 1-1-2z"/>',
+  food: '<path d="M7 3v8a2 2 0 0 0 4 0V3M9 3v18M17 3c-2 0-3 3-3 6s1 4 3 4v8"/>',
+  star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
+  diary: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/><circle cx="12" cy="8.5" r="2.5"/>',
+  camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
+  film: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/>',
+  check: '<path d="m5 12 5 5 9-10"/>',
+  play: '<path d="M7 4v16l13-8z"/>',
+  book: '<path d="M4 4h6a3 3 0 0 1 3 3v14a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-3 3v14a2 2 0 0 1 2-2h7z"/>',
+};
+const ic = (n, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24">${ICONS[n]}</svg>`;
+
+/* ---------- Pila del tasto indietro ---------- */
+const backStack = [];
+function pushBack(fn) { backStack.push(fn); }
+function popBack(fn) { const i = backStack.lastIndexOf(fn); if (i >= 0) backStack.splice(i, 1); }
+function goBack() {
+  if (backStack.length) { backStack.pop()(); return true; }
+  if (state.tab !== 'home') { showTab('home'); return true; }
+  return false;
+}
+if (isNative && Plugins.App) {
+  Plugins.App.addListener('backButton', () => { if (!goBack()) Plugins.App.exitApp(); });
+}
+window.addEventListener('keydown', e => { if (e.key === 'Escape') goBack(); });
+
+/* ---------- Foto da Wikipedia (con cache) ---------- */
+const imgCache = JSON.parse(localStorage.getItem('imgCache') || '{}');
+function saveImgCache() { try { localStorage.setItem('imgCache', JSON.stringify(imgCache)); } catch (e) {} }
+async function wikiJson(lang, path) {
+  const r = await fetch(`https://${lang}.wikipedia.org/api/rest_v1/${path}`);
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+async function placeImage(p) {
+  const key = 'h:' + p.id;
+  if (imgCache[key]) return imgCache[key];
+  for (const lang of ['en', 'it']) {
+    try {
+      const j = await wikiJson(lang, 'page/summary/' + encodeURIComponent(p.wiki[lang].replace(/ /g, '_')));
+      const src = (j.thumbnail && j.thumbnail.source) || (j.originalimage && j.originalimage.source);
+      if (src) { imgCache[key] = src.replace(/\/\d+px-/, '/800px-'); saveImgCache(); return imgCache[key]; }
+    } catch (e) {}
+  }
+  return null;
+}
+const fileFromUrl = u => decodeURIComponent((u.match(/\/commons\/(?:thumb\/)?[0-9a-f]\/[0-9a-f]{2}\/([^/]+)/) || [])[1] || '');
+async function placeGallery(p) {
+  const key = 'g2:' + p.id;
+  if (imgCache[key]) return imgCache[key];
+  const out = [];
+  try {
+    const j = await wikiJson('en', 'page/media-list/' + encodeURIComponent(p.wiki.en.replace(/ /g, '_')));
+    for (const it of j.items || []) {
+      if (it.type !== 'image' || !it.srcset || !it.srcset.length) continue;
+      const src = it.srcset[it.srcset.length - 1].src;
+      if (/\.svg|logo|icon|map|plan|flag|coat_of_arms|locator/i.test(src)) continue;
+      out.push({ src: (src.startsWith('//') ? 'https:' : '') + src, file: (it.title || '').replace(/^File:/, '') });
+      if (out.length >= 7) break;
+    }
+  } catch (e) {}
+  if (out.length) { imgCache[key] = out; saveImgCache(); }
+  return out;
+}
+// Riempie i riquadri foto in modo pigro.
+const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting) { io.unobserve(e.target); fillPh(e.target); }
+}), { rootMargin: '200px' }) : null;
+async function fillPh(el) {
+  const p = P(el.dataset.pid); if (!p) return;
+  const src = await placeImage(p); if (!src) return;
+  setImg(el, src);
+}
+function setImg(el, src) {
+  const img = el.querySelector('img');
+  img.onload = () => { img.classList.add('ok'); el.style.animation = 'none'; };
+  img.src = src;
+}
+function ph(p, extra = '') {
+  const c = CATS[p.cat];
+  return `<div class="ph" data-pid="${p.id}" style="--c:${c.color}" ${extra}><img alt=""><div class="ico">${c.icon}</div></div>`;
+}
+function hydrate(root) { root.querySelectorAll('.ph[data-pid]').forEach(el => io ? io.observe(el) : fillPh(el)); }
+
+/* ---------- Utilità ---------- */
+function dist(a, b) {
+  const R = 6371e3, r = x => x * Math.PI / 180;
+  const dLat = r(b.lat - a.lat), dLng = r(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+const fmtDist = m => m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1).replace('.', state.lang === 'en' ? '.' : ',') + ' km';
+const walkMin = m => Math.max(1, Math.round(m * 1.3 / 80));
+function openExternal(url) {
+  if (isNative) window.location.href = url; else window.open(url, '_blank');
+}
+function directions(p) {
+  openExternal(`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}&travelmode=transit`);
+}
+let toastT;
+function toast(msg) {
+  const el = $('#toast'); el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2600);
+}
+function toggleFav(id) {
+  const i = state.favs.indexOf(id);
+  i >= 0 ? state.favs.splice(i, 1) : state.favs.push(id);
+  localStorage.setItem('favs', JSON.stringify(state.favs));
+}
+const allFacts = PLACES.flatMap(p => p.facts.map(f => ({ p, f })));
+
+/* ---------- Tab ---------- */
+const TABS = ['home', 'explore', 'map', 'itin', 'diary', 'info'];
+function renderTabs() {
+  $('#tabs').innerHTML = '<div class="ind"></div>' + TABS.map(k => `<button data-t="${k}" class="${state.tab === k ? 'on' : ''}">${ic(k)}${t(k)}</button>`).join('');
+  $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => showTab(b.dataset.t));
+  moveInd();
+}
+function moveInd() {
+  const nav = $('#tabs'), ind = nav.querySelector('.ind'), b = nav.querySelector(`[data-t="${state.tab}"]`);
+  if (!ind || !b) return;
+  ind.style.width = (b.offsetWidth - 12) + 'px';
+  ind.style.transform = `translateX(${b.offsetLeft + 6}px)`;
+}
+window.addEventListener('resize', moveInd);
+function showTab(k) {
+  state.tab = k;
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === 's-' + k));
+  $('#tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === k));
+  moveInd();
+  if (k === 'map') initMap();
+}
+
+/* ---------- Home ---------- */
+const HERO_IDS = ['colosseo', 'trevi', 'sanpietro', 'pantheon', 'navona'];
+let heroTimer = null;
+function greeting() { const h = new Date().getHours(); return h < 13 ? t('morning') : h < 18 ? t('afternoon') : t('evening'); }
+function renderHome() {
+  const must = ['colosseo', 'trevi', 'pantheon', 'sanpietro', 'navona', 'spagna', 'trastevere', 'aventino'].map(P);
+  const lang = LANGS.find(l => l.code === state.lang);
+  const el = $('#s-home');
+  el.innerHTML = `
+    <div class="hero">
+      ${HERO_IDS.map((id, i) => `<div class="slide ${i ? '' : 'on'}">${ph(P(id))}</div>`).join('')}
+      <div class="top"><div class="brand"><img src="img/icon.png" alt=""><b>Romely</b></div>
+        <button class="glass-btn press" id="h-lang">${lang.flag} ${state.lang.toUpperCase()}</button></div>
+      <div class="txt">
+        <div class="greet">${greeting()}</div>
+        <h1>${t('heroA')} <em>${t('heroB')}</em></h1>
+        <div class="cap"><div class="bars">${HERO_IDS.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div><span id="h-cap">${esc(tx(P(HERO_IDS[0]).name))}</span></div>
+        <div style="margin-top:12px">${verPill()}</div>
+      </div>
+    </div>
+    <div class="quick stagger">
+      ${[['map', '#2f7fb5', 'map'], ['itin', '#c0582e', 'itin'], ['info', '#3c8d5a', 'metro'], ['food', '#c08a1e', 'food']].map(([k, c, i]) =>
+        `<button class="press" data-q="${k}"><span class="qi" style="background:linear-gradient(135deg,${c},color-mix(in srgb,${c} 70%,#000))">${ic(i)}</span>${k === 'info' ? t('transport') : t(k)}</button>`).join('')}
+    </div>
+    <div id="h-near"></div>
+    <div class="stagger">
+      <div class="section-title"><h3><small>${t('itin')}</small>${t('howLong')}</h3></div>
+      <div class="days">${ITINERARIES.map(it => `<button class="day-chip press" data-d="${it.days}"><b>${it.days}</b><span>${it.days === 1 ? t('day') : t('days')}</span></button>`).join('')}</div>
+      <div class="section-title"><h3><small>${t('discover')}</small>${t('mustSee')}</h3><button id="h-all">${t('seeAll')}</button></div>
+      <div class="hscroll">${must.map(p => `<button class="bigcard press" data-p="${p.id}">${ph(p)}<div class="b"><span class="tag">${CATS[p.cat].icon} ${esc(tx(CATS[p.cat]))}</span><h4>${esc(tx(p.name))}</h4><p>${esc(tx(p.short))}</p></div></button>`).join('')}</div>
+      <div class="section-title"><h3>${t('categories')}</h3></div>
+      <div class="cats">${Object.entries(CATS).map(([k, c]) => `<button class="cat press" data-c="${k}"><span class="ci" style="--c:${c.color}">${c.icon}</span>${esc(tx(c))}</button>`).join('')}</div>
+      <div class="section-title"><h3>${t('factOfDay')}</h3></div>
+      <div class="fact" id="h-factbox">${factHtml()}</div>
+    </div>`;
+  el.querySelectorAll('.hero .ph').forEach((x, i) => { x.removeAttribute('data-pid'); fillPhStatic(x, P(HERO_IDS[i])); });
+  el.querySelectorAll('.day-chip').forEach(b => b.onclick = () => openItin(+b.dataset.d));
+  el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => openPlace(b.dataset.p));
+  el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { state.cat = b.dataset.c; renderChips(); renderList(); showTab('explore'); });
+  el.querySelectorAll('[data-q]').forEach(b => b.onclick = () => {
+    const q = b.dataset.q;
+    if (q === 'food') { showTab('info'); setTimeout(() => { const f = $('#info-food'); f && $('#s-info').scrollTo({ top: f.offsetTop - 20, behavior: 'smooth' }); }, 200); }
+    else showTab(q);
+  });
+  $('#h-all').onclick = () => { state.cat = 'all'; renderChips(); renderList(); showTab('explore'); };
+  $('#h-lang').onclick = openLang;
+  bindFact();
+  bindVer(el);
+  hydrate(el);
+  startHero();
+  renderNear();
+}
+function factHtml() {
+  const f = allFacts[state.factIdx % allFacts.length];
+  return `<div class="fx"><small>${esc(tx(f.p.name))}</small><p>${esc(tx(f.f))}</p></div>
+    <div class="row2"><button data-fp="${f.p.id}">${t('open')} ${esc(tx(f.p.name))} ›</button><button id="h-fact">${t('another')}</button></div>`;
+}
+function bindFact() {
+  const box = $('#h-factbox'); if (!box) return;
+  box.querySelector('#h-fact').onclick = () => { state.factIdx++; box.innerHTML = factHtml(); bindFact(); };
+  box.querySelector('[data-fp]').onclick = e => openPlace(e.target.dataset.fp);
+}
+function startHero() {
+  clearInterval(heroTimer);
+  let i = 0;
+  heroTimer = setInterval(() => {
+    const slides = document.querySelectorAll('#s-home .hero .slide'); if (!slides.length) return;
+    if (state.tab !== 'home' || document.hidden) return;
+    i = (i + 1) % slides.length;
+    slides.forEach((s, j) => s.classList.toggle('on', j === i));
+    document.querySelectorAll('#s-home .hero .bars i').forEach((b, j) => { b.classList.remove('on'); if (j === i) { void b.offsetWidth; b.classList.add('on'); } });
+    const cap = $('#h-cap'); if (cap) cap.textContent = tx(P(HERO_IDS[i]).name);
+  }, 6000);
+}
+async function fillPhStatic(el, p) {
+  const src = await placeImage(p); if (src) setImg(el, src);
+}
+
+/* ---------- Esplora ---------- */
+function renderExplore() {
+  const el = $('#s-explore');
+  el.innerHTML = `
+    <div class="topbar"><div><small>${PLACES.length} ${t('stops')}</small><h2>${t('explore')}</h2></div></div>
+    <div class="search">${ic('search')}<input id="q" placeholder="${t('search')}" value="${esc(state.q)}"></div>
+    <div class="chips" id="chips"></div>
+    <div class="list" id="plist"></div>`;
+  $('#q').oninput = e => { state.q = e.target.value; renderList(); };
+  renderChips(); renderList();
+}
+function renderChips() {
+  const chips = [['all', t('all')], ['fav', '♥ ' + t('favs')], ['near', '📍 ' + t('nearMe')],
+    ...Object.entries(CATS).map(([k, c]) => [k, c.icon + ' ' + tx(c)])];
+  $('#chips').innerHTML = chips.map(([k, l]) => `<button class="chip ${state.cat === k ? 'on' : ''}" data-c="${k}">${esc(l)}</button>`).join('');
+  $('#chips').querySelectorAll('.chip').forEach(b => b.onclick = async () => {
+    state.cat = b.dataset.c;
+    if (state.cat === 'near' && !state.me) await locate();
+    renderChips(); renderList();
+  });
+  const on = $('#chips .chip.on'); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
+}
+function renderList() {
+  let list = PLACES.slice();
+  const q = state.q.trim().toLowerCase();
+  if (q) list = list.filter(p => (tx(p.name) + ' ' + tx(p.short) + ' ' + p.name.it).toLowerCase().includes(q));
+  if (state.cat === 'fav') list = list.filter(p => state.favs.includes(p.id));
+  else if (state.cat === 'near' && state.me) list.sort((a, b) => dist(state.me, a) - dist(state.me, b));
+  else if (CATS[state.cat]) list = list.filter(p => p.cat === state.cat);
+  const el = $('#plist');
+  if (!list.length) { el.innerHTML = `<div class="empty"><span class="em">${state.cat === 'fav' ? '♡' : '🔎'}</span>${state.cat === 'fav' ? t('noFav') : t('noRes')}</div>`; return; }
+  el.className = 'list stagger';
+  el.innerHTML = list.map(p => {
+    const meta = `${CATS[p.cat].icon} ${tx(CATS[p.cat])} · ${p.mins} ${t('min')}` + (state.me ? ` · 📍 ${fmtDist(dist(state.me, p))}` : '') + (getStamps()[p.id] ? ' · ✓' : '');
+    return `<button class="row press" data-p="${p.id}">${ph(p)}<div class="tx"><h4>${state.favs.includes(p.id) ? '<span style="color:var(--terra)">♥</span> ' : ''}${esc(tx(p.name))}</h4><p>${esc(tx(p.short))}</p><div class="meta">${esc(meta)}</div></div>${ic('chev', 'ic chev')}</button>`;
+  }).join('');
+  el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => openPlace(b.dataset.p));
+  hydrate(el);
+}
+function locate() {
+  return new Promise(res => {
+    if (!navigator.geolocation) { toast(t('locErr')); return res(null); }
+    navigator.geolocation.getCurrentPosition(
+      pos => { state.me = { lat: pos.coords.latitude, lng: pos.coords.longitude }; res(state.me); },
+      () => { toast(t('locErr')); res(null); }, { enableHighAccuracy: true, timeout: 10000 });
+  });
+}
+
+
+/* ---------- Geolocalizzazione continua (solo con app aperta) ---------- */
+let watchId = null;
+function startWatch() {
+  if (!navigator.geolocation || watchId !== null) return;
+  watchId = navigator.geolocation.watchPosition(pos => {
+    const first = !state.me;
+    state.me = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy };
+    renderNear();
+    if (typeof renderDiaryNear === 'function') renderDiaryNear();
+    if (map) updateMeMarker();
+    if (first && state.tab === 'explore') renderList();
+  }, () => {}, { enableHighAccuracy: true, maximumAge: 15000, timeout: 30000 });
+}
+function updateMeMarker() {
+  if (!state.me) return;
+  if (!meMarker) meMarker = L.marker([state.me.lat, state.me.lng], { icon: L.divIcon({ className: '', html: '<div class="me-dot"></div>', iconSize: [20, 20] }), zIndexOffset: 1000 }).addTo(map);
+  else meMarker.setLatLng([state.me.lat, state.me.lng]);
+}
+const CHECK_RADIUS = 200; // metri
+function nearestPlace() {
+  if (!state.me) return null;
+  let best = null;
+  PLACES.forEach(p => { const d = dist(state.me, p); if (!best || d < best.d) best = { p, d }; });
+  return best;
+}
+const activeItin = () => { try { return JSON.parse(localStorage.getItem('activeItin') || 'null'); } catch (e) { return null; } };
+function nextStopInfo() {
+  const a = activeItin(); if (!a) return null;
+  const it = ITINERARIES.find(x => x.days === a.days); if (!it) return null;
+  const st = getStamps();
+  for (let di = 0; di < it.plan.length; di++) for (let si = 0; si < it.plan[di].stops.length; si++) {
+    const id = it.plan[di].stops[si];
+    if (!st[id]) return { it, di, si, p: P(id), total: it.plan[di].stops.length };
+  }
+  return { it, done: true };
+}
+function renderNear() {
+  const box = $('#h-near'); if (!box) return;
+  const nx = nextStopInfo();
+  if (nx && !nx.done) {
+    const d = state.me ? dist(state.me, nx.p) : null;
+    const here = d !== null && d < CHECK_RADIUS;
+    box.innerHTML = `<div class="near-card ${here ? 'here' : ''}"><div class="nc-ph">${ph(nx.p)}</div>
+      <div class="nc-tx"><small>${here ? t('arrivedAt') : t('nextStop')} · ${t('dayN')} ${nx.di + 1} · ${nx.si + 1}/${nx.total}</small><b>${esc(tx(nx.p.name))}</b>${d !== null ? `<span>${fmtDist(d)}${here ? '' : ' · 🚶 ' + walkMin(d) + ' ' + t('min')}</span>` : ''}</div>
+      <button class="nc-btn press" data-nc="${here ? 'check' : 'go'}">${here ? ic('camera') : ic('nav')}</button></div>`;
+  } else if (nx && nx.done) {
+    box.innerHTML = `<div class="near-card here"><div class="nc-tx" style="padding-left:6px"><small>${esc(tx(nx.it.title))}</small><b>🎉 ${t('itinDone')}</b></div><button class="nc-btn press" data-nc="end">${ic('check')}</button></div>`;
+  } else {
+    const n = nearestPlace();
+    if (!n || n.d > 3000) { box.innerHTML = ''; return; }
+    const here = n.d < CHECK_RADIUS;
+    box.innerHTML = `<div class="near-card ${here ? 'here' : ''}"><div class="nc-ph">${ph(n.p)}</div>
+      <div class="nc-tx"><small>${here ? t('arrivedAt') : t('nearYou')}</small><b>${esc(tx(n.p.name))}</b><span>${fmtDist(n.d)}${here ? '' : ' · 🚶 ' + walkMin(n.d) + ' ' + t('min')}</span></div>
+      <button class="nc-btn press" data-nc="${here ? 'check' : 'go'}">${here ? ic('camera') : ic('nav')}</button></div>`;
+    box.dataset.pid = n.p.id;
+  }
+  const target = nx && !nx.done ? nx.p : (nx ? null : nearestPlace() && nearestPlace().p);
+  const btn = box.querySelector('[data-nc]');
+  if (btn) btn.onclick = e => {
+    e.stopPropagation();
+    const k = btn.dataset.nc;
+    if (k === 'go') directions(target);
+    else if (k === 'check') checkIn(target);
+    else if (k === 'end') { localStorage.removeItem('activeItin'); renderNear(); }
+  };
+  const card = box.querySelector('.near-card');
+  if (card && target) card.onclick = () => openPlace(target.id);
+  hydrate(box);
+}
+
+/* ---------- Overlay generico con tasto indietro ---------- */
+function overlay(html) {
+  const ov = document.createElement('div');
+  ov.className = 'overlay';
+  ov.innerHTML = html;
+  document.body.appendChild(ov);
+  requestAnimationFrame(() => requestAnimationFrame(() => ov.classList.add('open')));
+  const close = () => { popBack(close); ov.classList.remove('open'); setTimeout(() => ov.remove(), 550); };
+  pushBack(close);
+  ov.querySelectorAll('[data-back]').forEach(b => b.onclick = close);
+  return { ov, close };
+}
+const backBtn = () => `<button class="backbtn press" data-back>${ic('back')}${t('back')}</button>`;
+
+/* ---------- Dettaglio luogo ---------- */
+async function openPlace(id) {
+  const p = P(id), c = CATS[p.cat];
+  const isFav = () => state.favs.includes(p.id);
+  const near = PLACES.filter(x => x.id !== p.id && x.cat !== 'trip').map(x => [x, dist(p, x)]).sort((a, b) => a[1] - b[1])[0];
+  const { ov } = overlay(`
+    <div class="minibar" id="mb">${backBtn()}<h2>${esc(tx(p.name))}</h2></div>
+    <div class="scroll" id="sc">
+      <div class="d-hero">
+        <div class="par" id="par"><div class="gallery" id="gal">${ph(p)}</div></div>
+        <div class="dots" id="dots"></div>
+        <button class="round back press" data-back>${ic('back')}${t('back')}</button>
+        <button class="round fav press ${isFav() ? 'on' : ''}" id="fav">${ic('heart')}</button>
+        <div class="txt"><span class="badge">${c.icon} ${esc(tx(c))}</span><h1>${esc(tx(p.name))}</h1></div>
+      </div>
+      <div class="d-body stagger">
+        <div class="stats">
+          <div><b>~${p.mins >= 60 ? (p.mins / 60).toFixed(p.mins % 60 ? 1 : 0).replace('.', ',') + ' h' : p.mins + "'"}</b><span>${t('visit')}</span></div>
+          <div><b>${p.facts.length}</b><span>${t('curiosities')}</span></div>
+          <div><b>${near && p.cat !== 'trip' ? walkMin(near[1]) + "'" : '🚆'}</b><span style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${near && p.cat !== 'trip' ? '🚶 ' + esc(tx(near[0].name)) : t('transport')}</span></div>
+        </div>
+        <p class="lead">${esc(tx(p.short))}</p>
+        <p class="story">${esc(tx(p.story))}</p>
+        <div class="info-row"><span class="iw">${ic('metro')}</span><div><b>${t('howToGet')}</b>${esc(tx(p.info))}</div></div>
+        <div class="section-title"><h3><small>${t('fact')}</small>${t('curiosities')}</h3></div>
+        <ul class="facts">${p.facts.map((f, i) => `<li><b>${i + 1}</b>${esc(tx(f))}</li>`).join('')}</ul>
+        <div class="info-row"><span class="iw" style="background:var(--gold)">${ic('bulb')}</span><div><b>${t('tips')}</b>${esc(tx(p.tips))}</div></div>
+        <a class="wiki-link" href="#" id="wk">${ic('book')} ${t('wiki')}</a>
+        <div class="credit">${t('photoCredit')}</div>
+      </div>
+    </div>
+    <div class="cta"><button class="btn alt press" id="ck" style="flex:0 0 56px;padding:0">${ic('camera')}</button><button class="btn alt press" id="onmap">${ic('map')} ${t('onMap')}</button><button class="btn press" id="go">${ic('nav')} ${t('go')}</button></div>`);
+  ov.querySelector('#ck').onclick = () => checkIn(p);
+  ov.querySelector('#fav').onclick = e => { toggleFav(p.id); e.currentTarget.classList.toggle('on', isFav()); if (navigator.vibrate) navigator.vibrate(15); renderList(); };
+  ov.querySelector('#go').onclick = () => directions(p);
+  ov.querySelector('#onmap').onclick = () => { closeAllOverlays(); showTab('map'); setTimeout(() => focusPlace(p), 450); };
+  ov.querySelector('#wk').onclick = e => { e.preventDefault(); openExternal(`https://${cl()}.wikipedia.org/wiki/${encodeURIComponent(p.wiki[cl()].replace(/ /g, '_'))}`); };
+  const sc = ov.querySelector('#sc'), par = ov.querySelector('#par'), mb = ov.querySelector('#mb');
+  sc.addEventListener('scroll', () => {
+    const y = sc.scrollTop;
+    if (y < 600) par.style.transform = `translateY(${y * 0.45}px) scale(${1 + Math.max(0, -y) / 600})`;
+    mb.classList.toggle('show', y > 280);
+  }, { passive: true });
+  const gal = ov.querySelector('#gal');
+  const first = await placeImage(p);
+  if (first) { setImg(gal.firstElementChild, first); gal.firstElementChild.dataset.file = fileFromUrl(first); }
+  const imgs = await placeGallery(p);
+  const firstFile = first ? fileFromUrl(first) : '';
+  imgs.filter(x => x.file !== firstFile).slice(0, 6).forEach(x => {
+    const d = document.createElement('div'); d.className = 'ph'; d.style.setProperty('--c', c.color); d.dataset.file = x.file;
+    d.innerHTML = `<img alt="" loading="lazy"><div class="ico">${c.icon}</div>`;
+    setImg(d, x.src); gal.appendChild(d);
+  });
+  gal.querySelectorAll('[data-file]').forEach(d => d.onclick = () => d.dataset.file && openExternal('https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(d.dataset.file)));
+  const n = gal.children.length, dots = ov.querySelector('#dots');
+  if (n > 1) {
+    dots.innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('');
+    gal.onscroll = () => { const i = Math.round(gal.scrollLeft / gal.clientWidth); dots.querySelectorAll('i').forEach((d, j) => d.classList.toggle('on', i === j)); };
+  }
+}
+function closeAllOverlays() { while (backStack.length) backStack.pop()(); }
+
+/* ---------- Itinerari ---------- */
+function renderItinList() {
+  const el = $('#s-itin');
+  const covers = ['colosseo', 'sanpietro', 'trevi', 'aventino', 'appia'];
+  el.innerHTML = `<div class="topbar"><div><small>1 – 5 ${t('days')}</small><h2>${t('itin')}</h2></div></div>
+    <div class="stagger">${ITINERARIES.map((it, i) => {
+      const n = it.plan.reduce((a, d) => a + d.stops.length, 0);
+      return `<button class="itin press" data-d="${it.days}">${ph(P(covers[i]))}
+        <div class="ov"><div class="num">${it.days}</div><div><h4>${esc(tx(it.title))}</h4><p>${esc(tx(it.intro))}</p>
+        <div class="tagrow"><span>📍 ${n} ${t('stops')}</span><span>📅 ${it.days} ${it.days === 1 ? t('day') : t('days')}</span></div></div></div></button>`;
+    }).join('')}</div>`;
+  el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => openItin(+b.dataset.d));
+  hydrate(el);
+}
+function openItin(days) {
+  const it = ITINERARIES.find(x => x.days === days);
+  const html = it.plan.map((d, di) => {
+    const col = DAY_COLORS[di % DAY_COLORS.length];
+    return `<div class="day-block"><h3><i style="background:${col}">${di + 1}</i>${esc(tx(d.title))}</h3><div class="timeline">` +
+      d.stops.map((id, si) => {
+        const p = P(id), prev = si ? P(d.stops[si - 1]) : null;
+        const w = prev && p.cat !== 'trip' && prev.cat !== 'trip' ? `<div class="walk">${ic('walk')} ~${walkMin(dist(prev, p))} ${t('min')} ${t('walk')} · ${fmtDist(dist(prev, p))}</div>` : '';
+        return `${w}<button class="row stop press" data-n="${si + 1}" style="--dc:${col}" data-p="${id}">${ph(p)}<div class="tx"><h4>${esc(tx(p.name))}</h4><p>${esc(tx(p.short))}</p><div class="meta">${ic('clock', 'ic')} ${p.mins} ${t('min')}</div></div>${ic('chev', 'ic chev')}</button>`;
+      }).join('') + `</div></div>`;
+  }).join('');
+  const { ov } = overlay(`<div class="scroll">
+      <div class="bar">${backBtn()}<h2>${esc(tx(it.title))}</h2></div>
+      <div style="padding:8px 18px 0"><p class="serif" style="font-size:19px;line-height:1.4;font-style:italic;font-weight:400;margin:10px 0 0">${esc(tx(it.intro))}</p>${html}</div>
+    </div>
+    <div class="cta"><button class="btn alt press" id="route">${ic('map')} ${t('onMap')}</button><button class="btn press" id="startit">${activeItin() && activeItin().days === days ? ic('check') + ' ' + t('endItin') : ic('nav') + ' ' + t('startItin')}</button></div>`);
+  ov.querySelector('#startit').onclick = () => {
+    const a = activeItin();
+    if (a && a.days === days) localStorage.removeItem('activeItin'); else { localStorage.setItem('activeItin', JSON.stringify({ days })); startWatch(); }
+    closeAllOverlays(); showTab('home'); renderNear();
+  };
+  ov.querySelectorAll('.meta .ic').forEach(x => { x.style.width = '14px'; x.style.height = '14px'; x.style.verticalAlign = '-2px'; });
+  ov.querySelectorAll('[data-p]').forEach(b => b.onclick = () => openPlace(b.dataset.p));
+  ov.querySelector('#route').onclick = () => { closeAllOverlays(); showTab('map'); setTimeout(() => showRoute(it), 450); };
+  hydrate(ov);
+}
+
+/* ---------- Mappa ---------- */
+let map, markersLayer, routeLayer, meMarker, tiles;
+const hiddenCats = new Set();
+function pinIcon(p, n, color) {
+  const c = color || CATS[p.cat].color;
+  return L.divIcon({ className: '', iconSize: [36, 36], iconAnchor: [18, 36], popupAnchor: [0, -34],
+    html: `<div class="pin ${n ? 'n' : ''}" style="--c:${c}"><span>${n || CATS[p.cat].icon}</span></div>` });
+}
+function popupHtml(p) {
+  return `<div class="popup">${ph(p).replace('data-pid', 'data-pp')}<h4>${esc(tx(p.name))}</h4><div style="font-size:12.5px;color:var(--muted);line-height:1.4">${esc(tx(p.short))}</div><button data-open="${p.id}">${t('open')} ›</button></div>`;
+}
+const isDark = () => window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+function initMap() {
+  if (map) { setTimeout(() => map.invalidateSize(), 60); return; }
+  map = L.map('map', { zoomControl: false, attributionControl: true }).setView([41.8986, 12.4823], 14);
+  tiles = L.tileLayer(`https://{s}.basemaps.cartocdn.com/rastertiles/${isDark() ? 'dark_all' : 'voyager'}/{z}/{x}/{y}{r}.png`, {
+    maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap © CARTO' }).addTo(map);
+  markersLayer = L.layerGroup().addTo(map);
+  routeLayer = L.layerGroup().addTo(map);
+  map.on('popupopen', e => {
+    const el = e.popup.getElement();
+    const b = el.querySelector('[data-open]'); if (b) b.onclick = () => openPlace(b.dataset.open);
+    const pp = el.querySelector('[data-pp]'); if (pp) fillPhStatic(pp, P(pp.dataset.pp));
+  });
+  $('#locate').innerHTML = ic('locate');
+  $('#locate').onclick = async () => {
+    const me = state.me || await locate(); if (!me) return;
+    startWatch(); updateMeMarker();
+    map.flyTo([me.lat, me.lng], 16);
+  };
+  showAllPins();
+  updateMeMarker();
+  setTimeout(() => map.invalidateSize(), 120);
+}
+let routeBackFn = null;
+function showAllPins() {
+  if (routeBackFn) { popBack(routeBackFn); routeBackFn = null; }
+  routeLayer.clearLayers(); markersLayer.clearLayers();
+  PLACES.filter(p => !hiddenCats.has(p.cat)).forEach(p => L.marker([p.lat, p.lng], { icon: pinIcon(p) }).bindPopup(popupHtml(p)).addTo(markersLayer));
+  $('#map-ui').innerHTML = `<div class="legend">${Object.entries(CATS).map(([k, c]) => `<button class="${hiddenCats.has(k) ? 'off' : ''}" data-lc="${k}"><i style="background:${c.color}"></i>${esc(tx(c))}</button>`).join('')}</div>`;
+  $('#map-ui').querySelectorAll('[data-lc]').forEach(b => b.onclick = () => { const k = b.dataset.lc; hiddenCats.has(k) ? hiddenCats.delete(k) : hiddenCats.add(k); showAllPins(); });
+}
+function focusPlace(p) {
+  initMap();
+  hiddenCats.delete(p.cat); showAllPins();
+  map.flyTo([p.lat, p.lng], 17, { duration: 1.2 });
+  markersLayer.eachLayer(m => { const ll = m.getLatLng(); if (ll.lat === p.lat && ll.lng === p.lng) setTimeout(() => m.openPopup(), 1300); });
+}
+function showRoute(it) {
+  initMap();
+  routeLayer.clearLayers(); markersLayer.clearLayers();
+  const all = [];
+  it.plan.forEach((d, di) => {
+    const col = DAY_COLORS[di % DAY_COLORS.length];
+    const pts = d.stops.map(P);
+    const city = pts.filter(p => p.cat !== 'trip');
+    if (city.length > 1) {
+      L.polyline(city.map(p => [p.lat, p.lng]), { color: '#fff', weight: 9, opacity: .8, lineCap: 'round', lineJoin: 'round' }).addTo(routeLayer);
+      L.polyline(city.map(p => [p.lat, p.lng]), { color: col, weight: 5, opacity: .95, lineCap: 'round', lineJoin: 'round' }).addTo(routeLayer);
+    }
+    pts.forEach((p, i) => { all.push([p.lat, p.lng]); L.marker([p.lat, p.lng], { icon: pinIcon(p, i + 1, col) }).bindPopup(popupHtml(p)).addTo(markersLayer); });
+  });
+  map.flyToBounds(all, { padding: [70, 70], duration: 1.2 });
+  $('#map-ui').innerHTML = `<div class="map-search">${backBtn()}<b>${esc(tx(it.title))}</b></div>
+    <div class="legend">${it.plan.map((d, i) => `<span><i style="background:${DAY_COLORS[i]}"></i>${t('dayN')} ${i + 1}</span>`).join('')}</div>`;
+  routeBackFn = () => { routeBackFn = null; showAllPins(); map.flyTo([41.8986, 12.4823], 14); showTab('itin'); openItin(it.days); };
+  pushBack(routeBackFn);
+  $('#map-ui [data-back]').onclick = () => { const f = routeBackFn; popBack(f); f(); };
+}
+
+/* ---------- Info: trasporti, cucina, consigli, impostazioni ---------- */
+function renderInfo() {
+  const el = $('#s-info');
+  const lang = LANGS.find(l => l.code === state.lang);
+  const head = (icon, color, title, id = '') => `<h3 ${id ? `id="${id}"` : ''}><span class="iw" style="background:${color}">${ic(icon)}</span>${title}</h3>`;
+  el.innerHTML = `<div class="topbar"><div><small>${t('transport')} · ${t('food')}</small><h2>${t('info')}</h2></div></div>
+  <div class="stagger">
+    <div class="card">${head('metro', '#c0582e', t('metro'))}${METRO.map(m => `<div class="metro"><div class="l" style="background:${m.color}">${m.line}</div><div><b>${esc(tx(m.route))}</b><small>${esc(tx(m.key))}</small></div></div>`).join('')}</div>
+    <div class="card">${head('ticket', '#2f7fb5', t('tickets'))}
+      <div class="tickets">${TRANSPORT.tickets.map(k => `<div class="ticket"><div class="pr">${k.price}</div><div class="nm">${k.name}</div><small>${esc(tx(k))}</small></div>`).join('')}</div>
+      <div style="margin-top:14px">${TRANSPORT.tips.map(x => `<div class="tip"><span class="e">›</span><div>${esc(tx(x))}</div></div>`).join('')}</div>
+      <div class="note">${t('pricesNote')} ${TRANSPORT.links.map(l => `<a href="#" data-url="${l.url}">${l.label}</a>`).join(' · ')}</div></div>
+    <div class="card">${head('plane', '#5b6b7c', t('airports'))}${TRANSPORT.airports.map(a => `<div class="tip"><span class="e">🛬</span><div><b>${a.name}</b><br>${esc(tx(a))}</div></div>`).join('')}</div>
+    <div class="card">${head('food', '#c08a1e', t('food'), 'info-food')}<div class="food">${FOOD.map(f => `<div><span class="em">${f.emoji}</span><b>${f.name}</b>${esc(tx(f))}</div>`).join('')}</div></div>
+    <div class="card">${head('star', '#7a4e9c', t('live'))}${TIPS.map(x => `<div class="tip"><span class="e">${x.emoji}</span><div>${esc(tx(x))}</div></div>`).join('')}</div>
+    <div class="card">${head('gear', '#3c8d5a', t('settings'))}
+      <div class="set-row"><span>${t('language')}</span><button class="vbtn press" id="i-lang">${lang.flag} ${lang.name}</button></div>
+      <div class="set-row"><span>${t('version')} ${APP_VERSION}</span><button class="vbtn press ${state.update ? 'upd' : ''}" data-ver>${state.update ? t('updAvail') : t('checkUpd')}</button></div>
+      <div class="set-row"><span>Romely</span><button class="vbtn press" id="i-dl">⬇ ${t('download')}</button></div>
+    </div>
+    <div class="appfoot"><img src="img/icon.png" alt=""><b>Romely</b>v${APP_VERSION} · ${t('madeWith')}</div>
+  </div>`;
+  el.querySelectorAll('[data-url]').forEach(a => a.onclick = e => { e.preventDefault(); openExternal(a.dataset.url); });
+  $('#i-lang').onclick = openLang;
+  $('#i-dl').onclick = downloadApp;
+  bindVer(el);
+}
+
+/* ---------- Lingua ---------- */
+function openLang() {
+  const sh = $('#sheet');
+  sh.querySelector('.box').innerHTML = `<div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">${backBtn()}<h3>${t('language')}</h3></div>` +
+    LANGS.map(l => `<button class="l ${l.code === state.lang ? 'on' : ''}" data-l="${l.code}"><span style="font-size:26px">${l.flag}</span>${l.name}${l.code === state.lang ? '<span class="ck">✓</span>' : ''}</button>`).join('');
+  const close = () => { popBack(close); sh.classList.remove('open'); };
+  pushBack(close);
+  sh.classList.add('open');
+  sh.onclick = e => { if (e.target === sh) close(); };
+  sh.querySelector('[data-back]').onclick = close;
+  sh.querySelectorAll('[data-l]').forEach(b => b.onclick = async () => { state.lang = b.dataset.l; localStorage.setItem('lang', state.lang); close(); await loadLang(state.lang); renderAll(); });
+}
+
+/* ---------- Versione e aggiornamenti ---------- */
+function verPill() {
+  return `<button class="ver press ${state.update ? 'upd' : ''}" data-ver>v${APP_VERSION} · ${state.update ? t('updAvail') : '⟳ ' + t('checkUpd')}</button>`;
+}
+function bindVer(root) { root.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => checkUpdate(true)); }
+const cmpVer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
+async function fetchLatest() {
+  const r = await fetch(UPDATE_URL + (UPDATE_URL.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+async function checkUpdate(manual) {
+  if (!UPDATE_URL) { if (manual) toast(t('updNotCfg')); return; }
+  try {
+    const j = await fetchLatest();
+    state.latest = j;
+    state.update = j.version && cmpVer(j.version, APP_VERSION) > 0 ? j : null;
+    renderHome(); renderInfo();
+    if (state.update) showUpdateDialog(j); else if (manual) toast(t('updNone'));
+  } catch (e) { if (manual) toast(t('updErr')); }
+}
+function dialog(html) {
+  const d = $('#dlg'); d.querySelector('.box').innerHTML = html; d.classList.add('open');
+  const close = () => { popBack(close); d.classList.remove('open'); };
+  pushBack(close);
+  d.querySelectorAll('[data-back]').forEach(b => b.onclick = close);
+  return { d, close };
+}
+function showUpdateDialog(j) {
+  const { d, close } = dialog(`<h3>${t('updAvail')}: v${esc(j.version)}</h3>
+    <p>${esc(j.notes || '')}</p>
+    <div id="pg" style="display:none"><div class="prog"><i id="pgb"></i></div><small id="pgt">${t('downloading')}</small></div>
+    <div class="acts" id="acts"><button class="btn alt" data-back>${t('later')}</button><button class="btn" id="upd">${t('updNow')}</button></div>`);
+  d.querySelector('#upd').onclick = async () => {
+    const U = Plugins.ApkUpdater;
+    if (!isNative || !U) { openExternal(j.apk); close(); return; }
+    d.querySelector('#acts').style.display = 'none'; d.querySelector('#pg').style.display = '';
+    const h = await U.addListener('progress', e => {
+      const pct = Math.round((e.percent || 0)); d.querySelector('#pgb').style.width = pct + '%';
+      d.querySelector('#pgt').textContent = `${t('downloading')} ${pct}%`;
+    });
+    try { await U.downloadAndInstall({ url: j.apk }); close(); }
+    catch (e) { toast(t('updErr')); d.querySelector('#acts').style.display = ''; d.querySelector('#pg').style.display = 'none'; }
+    finally { h.remove(); }
+  };
+}
+async function downloadApp() {
+  if (!UPDATE_URL) { toast(t('updNotCfg')); return; }
+  try { const j = state.latest || await fetchLatest(); state.latest = j; if (j.apk) openExternal(j.apk); }
+  catch (e) { toast(t('updErr')); }
+}
+
+/* ---------- Avvio ---------- */
+function renderAll() {
+  document.documentElement.lang = state.lang;
+  renderTabs(); renderExplore(); renderHome(); renderItinList(); renderDiary(); renderInfo();
+  if (map) showAllPins();
+}
+loadLang(state.lang).then(() => {
+  renderAll();
+  showTab('home');
+  setTimeout(startWatch, 1800);
+});
+setTimeout(() => $('#splash').classList.add('hide'), 1400);
+setTimeout(() => checkUpdate(false), 2500);
