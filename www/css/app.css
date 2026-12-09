@@ -378,3 +378,24 @@ nav#tabs button{font-size:10px}
 .editor input[type=text]{width:100%;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px;margin-top:8px;font-family:var(--serif);font-style:italic}
 .vprev{position:relative;display:flex;justify-content:center;background:#140d09;border-radius:22px;padding:12px}
 .vprev canvas,.vprev video{max-width:100%;max-height:52vh;border-radius:10px}
+
+/* ===== 0.3.0: dove mangiare, by night ===== */
+.eat{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:11px 0;border-top:1px solid var(--line)}
+.eat:first-child{border-top:0}
+.eat .ei{flex:0 0 42px;height:42px;border-radius:13px;background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:21px}
+.eat>div{flex:1;min-width:0}
+.eat b{display:block;font-size:15px}
+.eat small{display:block;color:var(--muted);font-size:12.5px;line-height:1.4;margin-top:2px}
+.eat .chev{width:18px;height:18px;color:var(--muted);flex:0 0 auto}
+#eat-near{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:4px 16px;margin-bottom:16px}
+#eat-f{padding-bottom:10px}
+.pin.eatpin{transform:scale(.82)}
+.day-chip.night{background:linear-gradient(135deg,#1e2148,#3b2d5c);border-color:transparent}
+.day-chip.night b{font-size:34px}
+.day-chip.night span{color:#f3dca8}
+.itin.night .num{font-size:52px;font-style:normal}
+.itin.night .ov{background:linear-gradient(100deg,rgba(14,12,40,.92) 0%,rgba(30,24,70,.55) 55%,rgba(20,10,40,.15))}
+.guides{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:6px}
+.guide{position:relative;height:96px;border-radius:22px;background:linear-gradient(140deg,var(--c),color-mix(in srgb,var(--c) 60%,#000));color:#fff;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;padding:12px;text-align:left;box-shadow:var(--shadow);overflow:hidden}
+.guide span{position:absolute;top:8px;right:10px;font-size:30px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.25))}
+.guide b{font-size:13.5px;line-height:1.2}

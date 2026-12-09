@@ -20,7 +20,7 @@ const t = k => (UI[state.lang] && UI[state.lang][k]) || UI.en[k] || k;
 const cl = () => (state.lang === 'it' ? 'it' : 'en'); // lingua di Wikipedia
 const tx = o => (o ? (o[state.lang] || o.en || o.it || '') : '');
 const P = id => PLACES.find(p => p.id === id);
-const DAY_COLORS = ['#c0582e', '#2f7fb5', '#3c8d5a', '#7a4e9c', '#c08a1e'];
+const DAY_COLORS = ['#c0582e', '#2f7fb5', '#3c8d5a', '#7a4e9c', '#c08a1e', '#b0476f', '#2b8a8a'];
 const ICONS = {
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/>',
   explore: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
@@ -205,7 +205,10 @@ function renderHome() {
     <div id="h-near"></div>
     <div class="stagger">
       <div class="section-title"><h3><small>${t('itin')}</small>${t('howLong')}</h3></div>
-      <div class="days">${ITINERARIES.map(it => `<button class="day-chip press" data-d="${it.days}"><b>${it.days}</b><span>${it.days === 1 ? t('day') : t('days')}</span></button>`).join('')}</div>
+      <div class="days">${ITINERARIES.map(it => `<button class="day-chip press ${it.night ? 'night' : ''}" data-d="${it.days}"><b>${it.night ? '🌙' : it.days}</b><span>${it.night ? t('byNight') : it.days === 1 ? t('day') : t('days')}</span></button>`).join('')}</div>
+      <div class="section-title"><h3><small>${t('guides')}</small>${t('guidesTitle')}</h3></div>
+      <div class="guides">${[['eat', '🍝', '#b5562f', t('eat')], ['night', '🌙', '#2b2d5c', tx(ITINERARIES.find(i => i.night).title)]].concat(Object.entries(GUIDES).map(([k, g]) => [k, g.icon, g.color, tx(g.title)])).map(([k, i, c, n]) =>
+        `<button class="guide press" data-g="${k}" style="--c:${c}"><span>${i}</span><b>${esc(n)}</b></button>`).join('')}</div>
       <div class="section-title"><h3><small>${t('discover')}</small>${t('mustSee')}</h3><button id="h-all">${t('seeAll')}</button></div>
       <div class="hscroll">${must.map(p => `<button class="bigcard press" data-p="${p.id}">${ph(p)}<div class="b"><span class="tag">${CATS[p.cat].icon} ${esc(tx(CATS[p.cat]))}</span><h4>${esc(tx(p.name))}</h4><p>${esc(tx(p.short))}</p></div></button>`).join('')}</div>
       <div class="section-title"><h3>${t('categories')}</h3></div>
@@ -217,6 +220,7 @@ function renderHome() {
   el.querySelectorAll('.day-chip').forEach(b => b.onclick = () => openItin(+b.dataset.d));
   el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => openPlace(b.dataset.p));
   el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { state.cat = b.dataset.c; renderChips(); renderList(); showTab('explore'); });
+  el.querySelectorAll('[data-g]').forEach(b => b.onclick = () => b.dataset.g === 'night' ? openItin(0) : openGuide(b.dataset.g));
   el.querySelectorAll('[data-q]').forEach(b => b.onclick = () => {
     const q = b.dataset.q;
     if (q === 'food') { showTab('info'); setTimeout(() => { const f = $('#info-food'); f && $('#s-info').scrollTo({ top: f.offsetTop - 20, behavior: 'smooth' }); }, 200); }
@@ -416,12 +420,14 @@ async function openPlace(id) {
         <div class="section-title"><h3><small>${t('fact')}</small>${t('curiosities')}</h3></div>
         <ul class="facts">${p.facts.map((f, i) => `<li><b>${i + 1}</b>${esc(tx(f))}</li>`).join('')}</ul>
         <div class="info-row"><span class="iw" style="background:var(--gold)">${ic('bulb')}</span><div><b>${t('tips')}</b>${esc(tx(p.tips))}</div></div>
+        ${(() => { const ne = p.cat === 'trip' ? [] : EATS.map(e => [e, dist(p, e)]).filter(x => x[1] < 1300).sort((a, b) => a[1] - b[1]).slice(0, 3); return ne.length ? `<div class="section-title"><h3><small>${t('eat')}</small>${t('eatNear')}</h3></div><div id="eat-near">${ne.map(([e, d]) => eatRow(e, d)).join('')}</div>` : ''; })()}
         <a class="wiki-link" href="#" id="wk">${ic('book')} ${t('wiki')}</a>
         <div class="credit">${t('photoCredit')}</div>
       </div>
     </div>
     <div class="cta"><button class="btn alt press" id="ck" style="flex:0 0 56px;padding:0">${ic('camera')}</button><button class="btn alt press" id="onmap">${ic('map')} ${t('onMap')}</button><button class="btn press" id="go">${ic('nav')} ${t('go')}</button></div>`);
   ov.querySelector('#ck').onclick = () => checkIn(p);
+  bindEats(ov);
   ov.querySelector('#fav').onclick = e => { toggleFav(p.id); e.currentTarget.classList.toggle('on', isFav()); if (navigator.vibrate) navigator.vibrate(15); renderList(); };
   ov.querySelector('#go').onclick = () => directions(p);
   ov.querySelector('#onmap').onclick = () => { closeAllOverlays(); showTab('map'); setTimeout(() => focusPlace(p), 450); };
@@ -454,13 +460,13 @@ function closeAllOverlays() { while (backStack.length) backStack.pop()(); }
 /* ---------- Itinerari ---------- */
 function renderItinList() {
   const el = $('#s-itin');
-  const covers = ['colosseo', 'sanpietro', 'trevi', 'aventino', 'appia'];
-  el.innerHTML = `<div class="topbar"><div><small>1 – 5 ${t('days')}</small><h2>${t('itin')}</h2></div></div>
-    <div class="stagger">${ITINERARIES.map((it, i) => {
+  const covers = { 1: 'colosseo', 2: 'sanpietro', 3: 'trevi', 4: 'aventino', 5: 'appia', 6: 'tivoli', 7: 'ostia', 0: 'navona' };
+  el.innerHTML = `<div class="topbar"><div><small>1 – 7 ${t('days')} · ${t('byNight')}</small><h2>${t('itin')}</h2></div></div>
+    <div class="stagger">${ITINERARIES.map(it => {
       const n = it.plan.reduce((a, d) => a + d.stops.length, 0);
-      return `<button class="itin press" data-d="${it.days}">${ph(P(covers[i]))}
-        <div class="ov"><div class="num">${it.days}</div><div><h4>${esc(tx(it.title))}</h4><p>${esc(tx(it.intro))}</p>
-        <div class="tagrow"><span>📍 ${n} ${t('stops')}</span><span>📅 ${it.days} ${it.days === 1 ? t('day') : t('days')}</span></div></div></div></button>`;
+      return `<button class="itin press ${it.night ? 'night' : ''}" data-d="${it.days}">${ph(P(covers[it.days]))}
+        <div class="ov"><div class="num">${it.night ? '🌙' : it.days}</div><div><h4>${esc(tx(it.title))}</h4><p>${esc(tx(it.intro))}</p>
+        <div class="tagrow"><span>📍 ${n} ${t('stops')}</span><span>${it.night ? '🌙 ' + t('byNight') : '📅 ' + it.days + ' ' + (it.days === 1 ? t('day') : t('days'))}</span></div></div></div></button>`;
     }).join('')}</div>`;
   el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => openItin(+b.dataset.d));
   hydrate(el);
@@ -478,7 +484,8 @@ function openItin(days) {
   }).join('');
   const { ov } = overlay(`<div class="scroll">
       <div class="bar">${backBtn()}<h2>${esc(tx(it.title))}</h2></div>
-      <div style="padding:8px 18px 0"><p class="serif" style="font-size:19px;line-height:1.4;font-style:italic;font-weight:400;margin:10px 0 0">${esc(tx(it.intro))}</p>${html}</div>
+      <div style="padding:8px 18px 0"><p class="serif" style="font-size:19px;line-height:1.4;font-style:italic;font-weight:400;margin:10px 0 0">${esc(tx(it.intro))}</p>${html}
+      ${it.night ? `<div class="card" style="margin-top:18px"><h3><span class="iw" style="background:#2b2d5c">🌙</span>${t('nightTips')}</h3>${NIGHT_TIPS.map(x => `<div class="tip"><span class="e">${x.emoji}</span><div>${esc(tx(x))}</div></div>`).join('')}</div>` : ''}</div>
     </div>
     <div class="cta"><button class="btn alt press" id="route">${ic('map')} ${t('onMap')}</button><button class="btn press" id="startit">${activeItin() && activeItin().days === days ? ic('check') + ' ' + t('endItin') : ic('nav') + ' ' + t('startItin')}</button></div>`);
   ov.querySelector('#startit').onclick = () => {
@@ -494,7 +501,7 @@ function openItin(days) {
 
 /* ---------- Mappa ---------- */
 let map, markersLayer, routeLayer, meMarker, tiles;
-const hiddenCats = new Set();
+const hiddenCats = new Set(['eat']);
 function pinIcon(p, n, color) {
   const c = color || CATS[p.cat].color;
   return L.divIcon({ className: '', iconSize: [36, 36], iconAnchor: [18, 36], popupAnchor: [0, -34],
@@ -508,19 +515,25 @@ const isDark = () => window.matchMedia && matchMedia('(prefers-color-scheme: dar
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } }
 function baseLayer() {
   const attribution = '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
-  if (window.maplibregl && L.maplibreGL && hasWebGL())
-    return L.maplibreGL({ style: 'https://tiles.openfreemap.org/styles/' + (isDark() ? 'dark' : 'liberty'), attribution, maxZoom: 19 });
-  return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
+  if (window.maplibregl && L.maplibreGL && hasWebGL()) {
+    const name = isDark() ? 'dark' : 'liberty';
+    mapStyleFor(name).then(style => { tiles = L.maplibreGL({ style, attribution, maxZoom: 19 }).addTo(map); });
+    return null;
+  }
+  return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
 }
+// Dopo un download o una cancellazione della mappa offline ricarico lo stile
+function reloadBaseLayer() { if (!map) return; if (tiles) { map.removeLayer(tiles); tiles = null; } const l = baseLayer(); if (l) tiles = l; }
 function initMap() {
   if (map) { setTimeout(() => map.invalidateSize(), 60); return; }
   map = L.map('map', { zoomControl: false, attributionControl: true }).setView([41.8986, 12.4823], 14);
-  tiles = baseLayer().addTo(map);
+  tiles = baseLayer();
   markersLayer = L.layerGroup().addTo(map);
   routeLayer = L.layerGroup().addTo(map);
   map.on('popupopen', e => {
     const el = e.popup.getElement();
     const b = el.querySelector('[data-open]'); if (b) b.onclick = () => openPlace(b.dataset.open);
+    const eg = el.querySelector('[data-eatgo]'); if (eg) eg.onclick = () => eatMaps(EATS.find(e => e.id === eg.dataset.eatgo));
     const pp = el.querySelector('[data-pp]'); if (pp) fillPhStatic(pp, P(pp.dataset.pp));
   });
   $('#locate').innerHTML = ic('locate');
@@ -538,7 +551,9 @@ function showAllPins() {
   if (routeBackFn) { popBack(routeBackFn); routeBackFn = null; }
   routeLayer.clearLayers(); markersLayer.clearLayers();
   PLACES.filter(p => !hiddenCats.has(p.cat)).forEach(p => L.marker([p.lat, p.lng], { icon: pinIcon(p) }).bindPopup(popupHtml(p)).addTo(markersLayer));
-  $('#map-ui').innerHTML = `<div class="legend">${Object.entries(CATS).map(([k, c]) => `<button class="${hiddenCats.has(k) ? 'off' : ''}" data-lc="${k}"><i style="background:${c.color}"></i>${esc(tx(c))}</button>`).join('')}</div>`;
+  if (!hiddenCats.has('eat')) EATS.forEach(e => L.marker([e.lat, e.lng], { icon: L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 30], popupAnchor: [0, -28], html: `<div class="pin eatpin" style="--c:#8a5a2b"><span>${EAT_TYPES[e.type].icon}</span></div>` }) })
+    .bindPopup(`<div class="popup"><h4>${esc(e.name)}</h4><div style="font-size:12.5px;color:var(--muted);line-height:1.4">${esc(tx(EAT_TYPES[e.type]))} · ${e.price}<br>${t('tryDish')}: ${esc(e.try)}</div><button data-eatgo="${e.id}">${t('openMaps')} ›</button></div>`).addTo(markersLayer));
+  $('#map-ui').innerHTML = `<div class="legend">${Object.entries(CATS).map(([k, c]) => `<button class="${hiddenCats.has(k) ? 'off' : ''}" data-lc="${k}"><i style="background:${c.color}"></i>${esc(tx(c))}</button>`).join('')}<button class="${hiddenCats.has('eat') ? 'off' : ''}" data-lc="eat"><i style="background:#8a5a2b"></i>🍴 ${t('eat')}</button></div>`;
   $('#map-ui').querySelectorAll('[data-lc]').forEach(b => b.onclick = () => { const k = b.dataset.lc; hiddenCats.has(k) ? hiddenCats.delete(k) : hiddenCats.add(k); showAllPins(); });
 }
 function focusPlace(p) {
@@ -582,6 +597,8 @@ function renderInfo() {
       <div style="margin-top:14px">${TRANSPORT.tips.map(x => `<div class="tip"><span class="e">›</span><div>${esc(tx(x))}</div></div>`).join('')}</div>
       <div class="note">${t('pricesNote')} ${TRANSPORT.links.map(l => `<a href="#" data-url="${l.url}">${l.label}</a>`).join(' · ')}</div></div>
     <div class="card">${head('plane', '#5b6b7c', t('airports'))}${TRANSPORT.airports.map(a => `<div class="tip"><span class="e">🛬</span><div><b>${a.name}</b><br>${esc(tx(a))}</div></div>`).join('')}</div>
+    <div class="card">${head('nav', '#d4a020', t('taxi'))}${TAXI.map(x => `<div class="tip"><span class="e">${x.emoji}</span><div>${esc(tx(x))}</div></div>`).join('')}</div>
+    <div class="card" id="info-eat">${head('food', '#b5562f', t('eat'))}<div class="chips" id="eat-f"></div><div id="eat-l"></div></div>
     <div class="card">${head('food', '#c08a1e', t('food'), 'info-food')}<div class="food">${FOOD.map(f => `<div><span class="em">${f.emoji}</span><b>${f.name}</b>${esc(tx(f))}</div>`).join('')}</div></div>
     <div class="card">${head('star', '#7a4e9c', t('live'))}${TIPS.map(x => `<div class="tip"><span class="e">${x.emoji}</span><div>${esc(tx(x))}</div></div>`).join('')}</div>
     <div class="card">${head('gear', '#3c8d5a', t('settings'))}
@@ -589,12 +606,78 @@ function renderInfo() {
       <div class="set-row"><span>${t('version')} ${APP_VERSION}</span><button class="vbtn press ${state.update ? 'upd' : ''}" data-ver>${state.update ? t('updAvail') : t('checkUpd')}</button></div>
       <div class="set-row"><span>Romely</span><button class="vbtn press" id="i-dl">⬇ ${t('download')}</button></div>
     </div>
+    <div class="card" id="off-card"></div>
     <div class="appfoot"><img src="img/icon.png" alt=""><b>Romely</b>v${APP_VERSION} · ${t('madeWith')}</div>
   </div>`;
   el.querySelectorAll('[data-url]').forEach(a => a.onclick = e => { e.preventDefault(); openExternal(a.dataset.url); });
   $('#i-lang').onclick = openLang;
   $('#i-dl').onclick = downloadApp;
   bindVer(el);
+  renderEats(); renderOffCard();
+}
+
+/* ---------- Dove mangiare ---------- */
+let eatFilter = 'all';
+const eatMaps = e => openExternal('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(e.name + ', ' + e.addr + ', Roma'));
+const eatRow = (e, d) => `<button class="eat press" data-eat="${e.id}"><span class="ei">${EAT_TYPES[e.type].icon}</span><div><b>${esc(e.name)}</b><small>${esc(tx(EAT_TYPES[e.type]))} · ${e.price}${d != null ? ' · ' + fmtDist(d) : ''}</small><small>${t('tryDish')}: <i>${esc(e.try)}</i> · ${esc(e.addr)}</small></div>${ic('chev', 'ic chev')}</button>`;
+const bindEats = root => root.querySelectorAll('[data-eat]').forEach(b => b.onclick = () => eatMaps(EATS.find(e => e.id === b.dataset.eat)));
+function renderEats() {
+  const f = $('#eat-f'), l = $('#eat-l'); if (!f) return;
+  f.innerHTML = [['all', t('all')]].concat(Object.entries(EAT_TYPES).map(([k, v]) => [k, v.icon + ' ' + tx(v)])).map(([k, n]) => `<button class="chip ${eatFilter === k ? 'on' : ''}" data-ef="${k}">${esc(n)}</button>`).join('');
+  f.querySelectorAll('[data-ef]').forEach(b => b.onclick = () => { eatFilter = b.dataset.ef; renderEats(); });
+  const list = EATS.filter(e => eatFilter === 'all' || e.type === eatFilter).map(e => [e, state.me ? dist(state.me, e) : null]);
+  if (state.me) list.sort((a, b) => a[1] - b[1]);
+  l.innerHTML = list.map(([e, d]) => eatRow(e, d)).join('') + `<div class="note">${t('eatNote')}</div>`;
+  bindEats(l);
+}
+
+/* ---------- Guide tematiche ---------- */
+function openGuide(key) {
+  const isEat = key === 'eat', g = isEat ? null : GUIDES[key];
+  const types = isEat ? EAT_TYPES : g.types;
+  const items = isEat ? EATS.map(e => ({ name: e.name, type: e.type, lat: e.lat, lng: e.lng, addr: e.addr, sub: e.price + ' · ' + t('tryDish') + ': ' + e.try }))
+    : g.items.map(it => Object.assign({}, it, { sub: tx(it.d) }));
+  let f = 'all';
+  const { ov } = overlay(`<div class="scroll">
+      <div class="bar">${backBtn()}<h2>${esc(isEat ? t('eat') : tx(g.title))}</h2></div>
+      <div style="padding:8px 18px 30px"><p class="serif" style="font-size:19px;line-height:1.4;font-style:italic;margin:10px 0 14px">${esc(isEat ? t('eatNote') : tx(g.intro))}</p>
+      <div class="chips" id="g-f"></div><div class="card" style="padding:6px 16px" id="g-l"></div>
+      <div class="note">${t('guideNote')}</div></div></div>`);
+  const draw = () => {
+    ov.querySelector('#g-f').innerHTML = [['all', t('all')]].concat(Object.entries(types).map(([k, v]) => [k, v.icon + ' ' + tx(v)])).map(([k, n]) => `<button class="chip ${f === k ? 'on' : ''}" data-gf="${k}">${esc(n)}</button>`).join('');
+    ov.querySelectorAll('[data-gf]').forEach(b => b.onclick = () => { f = b.dataset.gf; draw(); });
+    const list = items.filter(it => f === 'all' || it.type === f).map(it => [it, state.me && it.lat ? dist(state.me, it) : null]);
+    ov.querySelector('#g-l').innerHTML = list.map(([it, d], i) => `<button class="eat press" data-gi="${items.indexOf(it)}"><span class="ei">${types[it.type].icon}</span><div><b>${esc(it.name)}</b><small>${esc(tx(types[it.type]))}${d != null ? ' · ' + fmtDist(d) : ''}</small><small>${esc(it.sub)}</small></div>${ic('chev', 'ic chev')}</button>`).join('');
+    ov.querySelectorAll('[data-gi]').forEach(b => b.onclick = () => {
+      const it = items[+b.dataset.gi];
+      openExternal(it.q ? 'https://www.google.com/search?q=' + encodeURIComponent(it.q) : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(it.name + (it.addr ? ', ' + it.addr : '') + ', Roma') + (it.lat ? '&center=' + it.lat + ',' + it.lng : ''));
+    });
+  };
+  draw();
+}
+
+/* ---------- Mappa offline ---------- */
+function renderOffCard() {
+  const el = $('#off-card'); if (!el) return;
+  const m = offMeta();
+  const mb = b => Math.round(b / 1048576) + ' MB';
+  el.innerHTML = `<h3><span class="iw" style="background:#2f7fb5">${ic('map')}</span>${t('offMap')}</h3>
+    <div style="font-size:14.5px;line-height:1.5;color:var(--muted)">${t('offDesc')}</div>
+    <div id="off-st" style="margin-top:12px">${m && m.done
+      ? `<div class="set-row"><span>✅ ${t('offReady')} · ${mb(m.bytes)}</span><button class="vbtn press" id="off-del">${t('offDel')}</button></div>`
+      : `<button class="btn press" id="off-dl" style="width:100%">⬇ ${t('offDl')}</button>`}</div>`;
+  const dl = el.querySelector('#off-dl');
+  if (dl) dl.onclick = async () => {
+    const st = el.querySelector('#off-st');
+    st.innerHTML = `<div class="prog"><i></i></div><small id="off-p">0%</small>`;
+    try {
+      await offDownload((f, b) => { const i = st.querySelector('.prog i'), p = st.querySelector('#off-p'); if (i) i.style.width = (f * 100).toFixed(1) + '%'; if (p) p.textContent = Math.round(f * 100) + '% · ' + mb(b); });
+      toast(t('offReady')); reloadBaseLayer();
+    } catch (e) { toast(t('offErr')); }
+    renderOffCard();
+  };
+  const del = el.querySelector('#off-del');
+  if (del) del.onclick = async () => { await offDelete(); reloadBaseLayer(); renderOffCard(); };
 }
 
 /* ---------- Lingua ---------- */
