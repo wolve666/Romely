@@ -36,7 +36,7 @@ img{display:block}
 #splash{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;
   background:radial-gradient(120% 80% at 50% 30%,#d8693a 0%,#9a3d1c 55%,#4a1d0d 100%);color:#fff;transition:opacity .7s,visibility .7s,transform .7s var(--ease)}
 #splash.hide{opacity:0;visibility:hidden;transform:scale(1.08)}
-#splash img{width:120px;height:120px;animation:pop 1s var(--spring) both;filter:drop-shadow(0 10px 20px rgba(0,0,0,.35))}
+#splash img{width:150px;height:150px;border-radius:24%;animation:pop 1s var(--spring) both;filter:drop-shadow(0 10px 20px rgba(0,0,0,.35))}
 #splash h1{margin:.35em 0 0;font-size:44px;font-weight:400;font-style:italic;animation:rise .8s .3s both}
 #splash p{margin:.3em 0 0;letter-spacing:8px;text-transform:uppercase;font-size:12px;opacity:.85;animation:rise .8s .5s both}
 #splash .line{width:0;height:1px;background:var(--gold);margin-top:18px;animation:grow 1s .6s var(--ease) forwards}

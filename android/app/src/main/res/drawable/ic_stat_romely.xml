@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icona notifiche: segnaposto con Colosseo, solo bianco su trasparente -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M12,22c-3,-3.6 -7,-6.6 -7,-11a7,7 0 0,1 14,0c0,4.4 -4,7.4 -7,11zM8,13.6v-4q4,-1.8 8,0v4q-4,-1 -8,0zM9.2,12.6v-1.6a0.6,0.6 0 0,1 1.2,0v1.6zM11.4,12.6v-1.8a0.6,0.6 0 0,1 1.2,0v1.8zM13.6,12.6v-1.6a0.6,0.6 0 0,1 1.2,0v1.6z"/>
+</vector>
