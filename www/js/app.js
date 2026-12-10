@@ -42,6 +42,8 @@ const ICONS = {
   nav: '<path d="m3 11 18-8-8 18-2-8z"/>',
   pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
   locate: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+  filter: '<path d="M4 6h16M7 12h10M10 18h4"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   chev: '<path d="m9 5 7 7-7 7"/>',
   walk: '<circle cx="13" cy="4" r="2"/><path d="m9 21 3-7 3 3v5M8 11l3-4 3 2 3 1M12 14l-1-4"/>',
@@ -522,7 +524,6 @@ function openItin(days) {
 
 /* ---------- Mappa ---------- */
 let map, markersLayer, routeLayer, meMarker, tiles;
-const hiddenCats = new Set(['eat']);
 function pinIcon(p, n, color) {
   const c = color || CATS[p.cat].color;
   return L.divIcon({ className: '', iconSize: [36, 36], iconAnchor: [18, 36], popupAnchor: [0, -34],
@@ -532,12 +533,16 @@ function popupHtml(p) {
   return `<div class="popup">${ph(p).replace('data-pid', 'data-pp')}<h4>${esc(tx(p.name))}</h4><div style="font-size:12.5px;color:var(--muted);line-height:1.4">${esc(tx(p.short))}</div><button data-open="${p.id}">${t('open')} ›</button></div>`;
 }
 const isDark = () => window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+// Stile mappa: chiara (predefinita, come Maps), automatica (segue il telefono) o scura
+const mapStyle = () => localStorage.getItem('mapStyle') || 'light';
+const mapIsDark = () => mapStyle() === 'dark' || (mapStyle() === 'auto' && isDark());
 // Mappa di base: OpenFreeMap (vettoriale, gratuita, senza chiave). Se WebGL manca, tile raster OpenStreetMap.
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } }
 function baseLayer() {
   const attribution = '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
+  $('#s-map').classList.toggle('map-dark', mapIsDark());
   if (window.maplibregl && L.maplibreGL && hasWebGL()) {
-    const name = isDark() ? 'dark' : 'liberty';
+    const name = mapIsDark() ? 'dark' : 'liberty';
     mapStyleFor(name).then(style => { tiles = L.maplibreGL({ style, attribution, maxZoom: 19 }).addTo(map); });
     return null;
   }
@@ -545,6 +550,228 @@ function baseLayer() {
 }
 // Dopo un download o una cancellazione della mappa offline ricarico lo stile
 function reloadBaseLayer() { if (!map) return; if (tiles) { map.removeLayer(tiles); tiles = null; } const l = baseLayer(); if (l) tiles = l; }
+
+// Livelli della mappa: categorie dei luoghi + servizi dalle guide
+const ROME = { lat: 41.8955, lng: 12.4823 };
+const MAP_MUST = ['colosseo', 'foro', 'trevi', 'pantheon', 'sanpietro', 'musei-vaticani', 'navona', 'spagna', 'castel', 'trastevere', 'villaborghese', 'ostia', 'tivoli'];
+const EXTRA = { eat: { icon: '🍝', color: '#8a5a2b', n: 'lEat' }, shop: { icon: '🛍️', color: '#b0476f', n: 'lShop' }, fun: { icon: '🎢', color: '#e0702e', n: 'lFun' } };
+const LGROUPS = [['grpCity', ['ancient', 'church', 'square', 'museum', 'hood', 'view']], ['grpNature', ['park', 'trip']], ['grpServices', ['eat', 'shop', 'fun']]];
+const LKEYS = LGROUPS.flatMap(g => g[1]);
+const DEF_ON = ['ancient', 'church', 'square', 'museum', 'view', 'park'];
+const lMeta = k => CATS[k] ? { icon: CATS[k].icon, color: CATS[k].color, name: tx(CATS[k]) } : { icon: EXTRA[k].icon, color: EXTRA[k].color, name: t(EXTRA[k].n) };
+let mapOn = new Set((() => { try { return JSON.parse(localStorage.getItem('mapOn')) || DEF_ON; } catch (e) { return DEF_ON; } })());
+let mustOnly = false, selKey = null, routeMode = false, mapQ = '';
+const saveOn = () => localStorage.setItem('mapOn', JSON.stringify([...mapOn]));
+const optOn = k => localStorage.getItem(k) !== '0';
+let MPTS = null;
+function mapPoints() {
+  if (MPTS) return MPTS;
+  const pts = PLACES.map(p => ({ key: p.id, k: p.cat, lat: p.lat, lng: p.lng, p }));
+  const near = it => PLACES.some(p => dist(p, it) < 150);
+  EATS.forEach(e => pts.push({ key: 'e:' + e.id, k: 'eat', lat: e.lat, lng: e.lng, e }));
+  [['shop', GUIDES.shop.items], ['fun', GUIDES.fun.items], ['museum', GUIDES.history.items.filter(i => i.type === 'museum')]].forEach(([k, arr]) =>
+    arr.forEach((it, i) => { if (it.lat && !near(it)) pts.push({ key: 'g:' + k + i, k, lat: it.lat, lng: it.lng, g: it, gk: k === 'museum' ? 'history' : k }); }));
+  return (MPTS = pts);
+}
+const ptName = x => x.p ? tx(x.p.name) : x.e ? x.e.name : x.g.name;
+const ptIcon = x => x.e ? EAT_TYPES[x.e.type].icon : lMeta(x.k).icon;
+const ptSub = x => x.p ? tx(x.p.short) : x.e ? tx(EAT_TYPES[x.e.type]) + ' · ' + x.e.price + ' · ' + t('tryDish') + ': ' + x.e.try : tx(x.g.d);
+const fmtMin = m => m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) : '');
+const goTxt = p => p && p.go ? p.go[0] + ' ' + fmtMin(p.go[1]) : '';
+function ptMaps(x) {
+  if (x.p) return directions(x.p);
+  if (x.e) return eatMaps(x.e);
+  openExternal('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(x.g.name + ', Roma') + '&center=' + x.lat + ',' + x.lng);
+}
+const ptVisible = x => mapOn.has(x.k) && (!mustOnly || (x.p && MAP_MUST.includes(x.p.id)));
+const visiblePts = () => mapPoints().filter(ptVisible);
+const isMust = x => x.p && MAP_MUST.includes(x.p.id);
+function pnIcon(x, sel, lab) {
+  const m = lMeta(x.k), z = map.getZoom();
+  const size = sel ? 'sel' : isMust(x) ? 'big' : (x.p && x.k !== 'trip') || z >= 15 ? '' : 'sm';
+  const sub = x.k === 'trip' ? goTxt(x.p) : '';
+  return L.divIcon({ className: '', iconSize: [0, 0], iconAnchor: [0, 0],
+    html: `<div class="pn ${size}" style="--c:${m.color}"><div class="d">${ptIcon(x)}</div>${lab ? `<div class="n">${esc(ptName(x))}${sub ? `<small>${esc(sub)}</small>` : ''}</div>` : ''}</div>` });
+}
+function renderPins() {
+  if (!map || routeMode) return;
+  markersLayer.clearLayers();
+  const z = map.getZoom(), pts = visiblePts();
+  // Da lontano i luoghi di Roma diventano un gruppo con il numero
+  const grouped = z < 11.5 ? pts.filter(x => dist(ROME, x) < 9000) : [];
+  const shown = pts.filter(x => !grouped.includes(x));
+  // Nomi accanto ai pin senza sovrapposizioni: prima il selezionato, poi i più importanti
+  const want = x => x.key === selKey || isMust(x) || x.k === 'trip' || z >= 16;
+  const rank = x => x.key === selKey ? 0 : isMust(x) ? 1 : x.k === 'trip' ? 2 : 3;
+  const boxes = [], labelled = new Set();
+  if (optOn('mapLabels')) shown.filter(want).sort((a, c) => rank(a) - rank(c)).forEach(x => {
+    const pt = map.latLngToContainerPoint([x.lat, x.lng]), w = ptName(x).length * 6.6 + 10;
+    const bx = [pt.x + 14, pt.y - 40, pt.x + 22 + w, pt.y - 8];
+    if (boxes.some(o => bx[0] < o[2] && bx[2] > o[0] && bx[1] < o[3] && bx[3] > o[1])) return;
+    boxes.push(bx); labelled.add(x.key);
+  });
+  shown.forEach(x => {
+    const sel = x.key === selKey;
+    L.marker([x.lat, x.lng], { icon: pnIcon(x, sel, labelled.has(x.key)), zIndexOffset: sel ? 2000 : isMust(x) ? 500 : 0 }).on('click', () => selectPt(x)).addTo(markersLayer);
+  });
+  if (grouped.length) L.marker([ROME.lat, ROME.lng], { zIndexOffset: 1500, icon: L.divIcon({ className: '', iconSize: [0, 0], iconAnchor: [0, 0], html: `<div class="mcl">${grouped.length}</div>` }) })
+    .on('click', () => map.flyTo([ROME.lat, ROME.lng], 14, { duration: 1 })).addTo(markersLayer);
+}
+function fitTrips() {
+  const tr = PLACES.filter(p => p.cat === 'trip' && dist(ROME, p) < 45000);
+  map.flyToBounds(tr.map(p => [p.lat, p.lng]).concat([[ROME.lat, ROME.lng]]), { paddingTopLeft: [10, 130], paddingBottomRight: [70, 170], duration: 1.1 });
+}
+function mapChipsHtml() {
+  const om = offMeta();
+  return `<button class="mchip ${mustOnly ? 'on' : ''}" style="--c:#c0582e" data-mc="must"><span class="e">⭐</span>${t('mustSee')}</button>` +
+    LKEYS.map(k => { const m = lMeta(k), n = mapPoints().filter(x => x.k === k).length; return `<button class="mchip ${mapOn.has(k) ? 'on' : ''}" style="--c:${m.color}" data-mc="${k}"><span class="e">${m.icon}</span>${esc(m.name)} <b>${n}</b></button>`; }).join('') +
+    `<button class="mchip offpill ${om && om.done ? 'ok' : ''}" data-offgo>${om && om.done ? '✅ ' + t('offMap') : '⬇ ' + t('offMap')}</button>`;
+}
+function renderMapUI() {
+  const ui = $('#map-ui');
+  ui.innerHTML = `<div class="msearch">${ic('search')}<input id="mq" placeholder="${esc(t('search'))}" value="${esc(mapQ)}" autocomplete="off"><button class="mfb press" id="mfilt">${ic('filter')} ${t('filters')} <i>${mapOn.size}</i></button></div><div id="mres"></div><div class="mchips">${mapChipsHtml()}</div>`;
+  bindMapChips();
+  $('#mfilt').onclick = openMapFilters;
+  const q = $('#mq');
+  q.oninput = () => { mapQ = q.value; renderSearch(); };
+  renderSearch();
+}
+function bindMapChips() {
+  const ui = $('#map-ui');
+  ui.querySelector('[data-offgo]').onclick = () => { showTab('info'); setTimeout(() => { const f = $('#off-card'); if (f) { $('#s-info').scrollTo({ top: f.offsetTop - 20, behavior: 'smooth' }); f.classList.add('flash'); setTimeout(() => f.classList.remove('flash'), 1600); } }, 250); };
+  ui.querySelectorAll('[data-mc]').forEach(b => b.onclick = () => {
+    const k = b.dataset.mc;
+    if (k === 'must') { mustOnly = !mustOnly; if (mustOnly) DEF_ON.concat(['trip']).forEach(c => mapOn.add(c)); }
+    else if (mapOn.has(k)) mapOn.delete(k);
+    else { mapOn.add(k); if (k === 'trip') fitTrips(); }
+    saveOn(); refreshMap(true);
+  });
+}
+function refreshMap(keepScroll) {
+  const box = $('#map-ui .mchips'), sx = box ? box.scrollLeft : 0;
+  if (selKey && !visiblePts().some(x => x.key === selKey)) selKey = null;
+  $('#map-ui .mchips').innerHTML = mapChipsHtml(); bindMapChips();
+  if (keepScroll) $('#map-ui .mchips').scrollLeft = sx;
+  else { const on = $('#map-ui .mchip.on'); $('#map-ui .mchips').scrollLeft = on ? on.offsetLeft - 12 : 0; }
+  const f = $('#mfilt i'); if (f) f.textContent = mapOn.size;
+  renderPins(); renderBottom();
+}
+function renderSearch() {
+  const el = $('#mres'); if (!el) return;
+  const q = mapQ.trim().toLowerCase();
+  if (q.length < 2) { el.innerHTML = ''; return; }
+  const res = mapPoints().filter(x => (ptName(x) + ' ' + (x.p ? x.p.name.it : '')).toLowerCase().includes(q)).slice(0, 6);
+  el.innerHTML = `<div class="mres">${res.length ? res.map(x => `<button class="press" data-mr="${x.key}"><span class="e" style="--c:${lMeta(x.k).color}">${ptIcon(x)}</span><span><b>${esc(ptName(x))}</b><small>${esc(lMeta(x.k).name)}</small></span></button>`).join('') : `<div class="none">${t('noRes')}</div>`}</div>`;
+  el.querySelectorAll('[data-mr]').forEach(b => b.onclick = () => {
+    const x = mapPoints().find(y => y.key === b.dataset.mr);
+    mapQ = ''; $('#mq').value = ''; $('#mq').blur(); el.innerHTML = '';
+    if (!mapOn.has(x.k)) { mapOn.add(x.k); saveOn(); }
+    mustOnly = false; refreshMap(true);
+    map.flyTo([x.lat, x.lng], x.k === 'trip' ? 13 : 17, { duration: 1 });
+    selectPt(x);
+  });
+}
+// Scheda in basso: luoghi più vicini, oppure il luogo toccato
+function nearOrigin() { return state.me && dist(ROME, state.me) < 25000 ? state.me : map.getCenter(); }
+function cardBtns(x) {
+  return x.p ? `<span data-cs="${x.key}">${t('card')}</span><span class="p" data-cg="${x.key}">${x.k === 'trip' ? t('route') : t('go')}</span>` : `<span class="p" data-cg="${x.key}">${t('openMaps')}</span>`;
+}
+function renderBottom() {
+  const el = $('#map-bottom'); if (!el) return;
+  $('#s-map').classList.toggle('has-sel', !!selKey);
+  $('#s-map').classList.toggle('has-cards', !selKey && optOn('mapCards'));
+  if (routeMode) { el.innerHTML = ''; return; }
+  if (selKey) return renderSel(el);
+  if (!optOn('mapCards')) { el.innerHTML = ''; return; }
+  const b = map.getBounds().pad(-0.08), o = nearOrigin();
+  const list = visiblePts().filter(x => b.contains([x.lat, x.lng])).map(x => [x, dist(o, x)]).sort((a, c) => a[1] - c[1]);
+  if (!list.length) { el.innerHTML = `<div class="mhd">${t('mNone')}</div>`; return; }
+  el.innerHTML = `<div class="mhd">${t('mOnMap')}: ${list.length} · ${t('mNearest')}</div><div class="mcards">${list.slice(0, 10).map(([x, d]) => { const m = lMeta(x.k); return `<div class="mcard press" style="--c:${m.color}" data-mk="${x.key}">${x.p ? ph(x.p) : `<div class="ph"><div class="ico">${ptIcon(x)}</div></div>`}<div class="tx"><span class="k">${m.icon} ${esc(m.name)}</span><h4>${esc(ptName(x))}</h4><span class="m">${x.k === 'trip' ? esc(goTxt(x.p)) + ' · ' + fmtDist(dist(ROME, x)) : '🚶 ' + fmtDist(d) + ' · ' + walkMin(d) + ' ' + t('min')}</span><div class="go">${cardBtns(x)}</div></div></div>`; }).join('')}</div>`;
+  hydrate(el); bindCardBtns(el);
+  el.querySelectorAll('[data-mk]').forEach(c => c.onclick = () => { const x = mapPoints().find(y => y.key === c.dataset.mk); map.panTo([x.lat, x.lng]); selectPt(x); });
+}
+function bindCardBtns(el) {
+  const find = k => mapPoints().find(y => y.key === k);
+  el.querySelectorAll('[data-cs]').forEach(b => b.onclick = e => { e.stopPropagation(); openPlace(b.dataset.cs); });
+  el.querySelectorAll('[data-cg]').forEach(b => b.onclick = e => { e.stopPropagation(); ptMaps(find(b.dataset.cg)); });
+}
+function renderSel(el) {
+  const x = mapPoints().find(y => y.key === selKey), m = lMeta(x.k), p = x.p;
+  const d = state.me ? dist(state.me, x) : null;
+  const chips = [];
+  if (x.k === 'trip') chips.push(esc(goTxt(p)), fmtDist(dist(ROME, x)));
+  else if (d != null) chips.push('🚶 ' + fmtDist(d) + ' · ' + walkMin(d) + ' ' + t('min'));
+  if (p && p.info) chips.push('🕘 ' + esc(tx(p.info)));
+  if (p) chips.push('⏱ ' + fmtMin(p.mins));
+  el.innerHTML = `<div class="msel" style="--c:${m.color}">
+    <div class="im">${p ? ph(p) : `<div class="ph"><div class="ico">${ptIcon(x)}</div></div>`}<button class="x press" data-x>✕</button></div>
+    <div class="tx"><div class="k">${m.icon} ${esc(m.name)}</div><h3>${esc(ptName(x))}</h3><p>${esc(ptSub(x))}</p>
+    ${chips.length ? `<div class="r3">${chips.map(c => `<span>${c}</span>`).join('')}</div>` : ''}
+    <div class="bt">${p ? `<button class="press" data-fav>${state.favs.includes(p.id) ? '♥' : '♡'} ${t('save')}</button><button class="press" data-cs="${x.key}">${t('card')} ›</button><button class="p press" data-cg="${x.key}">${x.k === 'trip' ? t('route') : t('go')}</button>` : `<button class="p press" data-cg="${x.key}">${t('openMaps')}</button>`}</div></div></div>`;
+  hydrate(el); bindCardBtns(el);
+  el.querySelector('[data-x]').onclick = () => { const f = selBack; popBack(f); f(); };
+  const fv = el.querySelector('[data-fav]');
+  if (fv) fv.onclick = () => { toggleFav(p.id); fv.innerHTML = (state.favs.includes(p.id) ? '♥ ' : '♡ ') + t('save'); };
+}
+let selBack = null;
+function selectPt(x) {
+  if (selBack) popBack(selBack);
+  selKey = x.key;
+  selBack = () => { selBack = null; selKey = null; renderPins(); renderBottom(); };
+  pushBack(selBack);
+  renderPins(); renderBottom();
+  // Il pin resta visibile sopra la scheda
+  const sz = map.getSize(), pt = map.latLngToContainerPoint([x.lat, x.lng]), top = sz.y * 0.3;
+  if (pt.y > sz.y * 0.45 || pt.y < 120 || pt.x < 30 || pt.x > sz.x - 30) map.panBy([pt.x - sz.x / 2, pt.y - top], { duration: 0.5 });
+}
+function clearSel() { if (selBack) { const f = selBack; popBack(f); f(); } }
+
+// Pannello "Cosa vuoi vedere?"
+function openMapFilters() {
+  const sh = $('#sheet');
+  const draw = () => {
+    const tile = k => { const m = lMeta(k), n = mapPoints().filter(x => x.k === k).length, wide = k === 'park' || k === 'trip';
+      return `<button class="mtile ${mapOn.has(k) ? 'on' : ''} ${wide ? 'wide' : ''}" style="--c:${m.color}" data-tk="${k}"><span class="ck">${mapOn.has(k) ? '✓' : ''}</span><span class="e">${m.icon}</span>${wide ? `<span class="w"><b>${esc(m.name)}</b><small>${n} ${t('places')} · ${t(k === 'park' ? 'parkSub' : 'tripSub')}</small></span>` : `<b>${esc(m.name)}</b><small>${n} ${t('places')}</small>`}</button>`; };
+    const presets = [['must', '⭐ ' + t('mustSee')], ['all', '🏛️ ' + t('pAll')], ['green', '🌳 ' + t('pGreen')], ['trips', '🚆 ' + t('pTrips')], ['none', '✕ ' + t('none')]];
+    sh.querySelector('.box').innerHTML = `<div class="mfhead">${backBtn()}</div><h3>${t('whatToSee')}</h3><p class="msub">${t('tapTiles')}</p>
+      <div class="mpre">${presets.map(([k, n]) => `<button class="press" data-pr="${k}">${esc(n)}</button>`).join('')}</div>
+      ${LGROUPS.map(([g, ks]) => `<div class="mgt">${t(g)}</div><div class="mgrid">${ks.map(tile).join('')}</div>`).join('')}
+      <button class="btn press mshow" data-done>${t('showN').replace('{n}', visiblePts().length)}</button>`;
+    sh.querySelector('[data-back]').onclick = close;
+    sh.querySelector('[data-done]').onclick = close;
+    sh.querySelectorAll('[data-tk]').forEach(b => b.onclick = () => { const k = b.dataset.tk; mapOn.has(k) ? mapOn.delete(k) : mapOn.add(k); saveOn(); refreshMap(); draw(); });
+    sh.querySelectorAll('[data-pr]').forEach(b => b.onclick = () => {
+      const k = b.dataset.pr; mustOnly = k === 'must';
+      mapOn = new Set(k === 'must' ? DEF_ON.concat(['trip']) : k === 'all' ? ['ancient', 'church', 'square', 'museum', 'hood', 'view', 'park'] : k === 'green' ? ['park'] : k === 'trips' ? ['trip'] : []);
+      saveOn(); refreshMap(); draw();
+      if (k === 'trips') fitTrips(); else if (k === 'green' || k === 'all') map.flyTo([ROME.lat, ROME.lng], 13, { duration: 1 });
+    });
+  };
+  const close = () => { popBack(close); sh.classList.remove('open'); };
+  pushBack(close);
+  draw();
+  sh.classList.add('open');
+  sh.onclick = e => { if (e.target === sh) close(); };
+}
+// Stile della mappa e opzioni
+function openMapStyle() {
+  const sh = $('#sheet');
+  const draw = () => {
+    const s = mapStyle();
+    sh.querySelector('.box').innerHTML = `<div class="mfhead">${backBtn()}</div><h3>${t('mapStyle')}</h3>
+      <div class="msty">${[['light', 'styleLight', 'styleLightS'], ['auto', 'styleAuto', 'styleAutoS'], ['dark', 'styleDark', 'styleDarkS']].map(([k, n, d]) => `<button class="press ${s === k ? 'on' : ''}" data-st="${k}"><i class="th-${k}"></i>${t(n)}<small>${t(d)}</small></button>`).join('')}</div>
+      <div class="mgt">${t('showAlso')}</div>
+      <div class="mpre">${[['mapLabels', 'labels'], ['mapCards', 'nearCards']].map(([k, n]) => `<button class="press ${optOn(k) ? 'on' : ''}" data-op="${k}">${optOn(k) ? '✓ ' : ''}${t(n)}</button>`).join('')}</div>`;
+    sh.querySelector('[data-back]').onclick = close;
+    sh.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { localStorage.setItem('mapStyle', b.dataset.st); reloadBaseLayer(); draw(); });
+    sh.querySelectorAll('[data-op]').forEach(b => b.onclick = () => { const k = b.dataset.op; localStorage.setItem(k, optOn(k) ? '0' : '1'); renderPins(); renderBottom(); draw(); });
+  };
+  const close = () => { popBack(close); sh.classList.remove('open'); };
+  pushBack(close);
+  draw();
+  sh.classList.add('open');
+  sh.onclick = e => { if (e.target === sh) close(); };
+}
 function initMap() {
   if (map) { setTimeout(() => map.invalidateSize(), 60); return; }
   map = L.map('map', { zoomControl: false, attributionControl: true }).setView([41.8986, 12.4823], 14);
@@ -554,39 +781,44 @@ function initMap() {
   map.on('popupopen', e => {
     const el = e.popup.getElement();
     const b = el.querySelector('[data-open]'); if (b) b.onclick = () => openPlace(b.dataset.open);
-    const eg = el.querySelector('[data-eatgo]'); if (eg) eg.onclick = () => eatMaps(EATS.find(e => e.id === eg.dataset.eatgo));
     const pp = el.querySelector('[data-pp]'); if (pp) fillPhStatic(pp, P(pp.dataset.pp));
   });
+  const sm = $('#s-map');
+  sm.insertAdjacentHTML('beforeend', '<button class="map-fab mstyle" id="mstyle"></button><div class="map-bottom" id="map-bottom"></div>');
+  $('#mstyle').innerHTML = ic('layers'); $('#mstyle').onclick = openMapStyle;
   $('#locate').innerHTML = ic('locate');
   $('#locate').onclick = async () => {
     const me = state.me || await locate(); if (!me) return;
     startWatch(); updateMeMarker();
     map.flyTo([me.lat, me.lng], 16);
   };
+  let mt = null;
+  map.on('zoomend', () => { renderPins(); });
+  map.on('moveend', () => { clearTimeout(mt); mt = setTimeout(() => { if (!selKey) renderBottom(); }, 200); });
+  map.on('click', () => { if (selKey) clearSel(); const r = $('#mres'); if (r) { r.innerHTML = ''; mapQ = ''; const q = $('#mq'); if (q) { q.value = ''; q.blur(); } } });
   showAllPins();
   updateMeMarker();
   setTimeout(() => map.invalidateSize(), 120);
 }
 let routeBackFn = null;
 function showAllPins() {
-  if (routeBackFn) { popBack(routeBackFn); routeBackFn = null; }
-  routeLayer.clearLayers(); markersLayer.clearLayers();
-  PLACES.filter(p => !hiddenCats.has(p.cat)).forEach(p => L.marker([p.lat, p.lng], { icon: pinIcon(p) }).bindPopup(popupHtml(p)).addTo(markersLayer));
-  if (!hiddenCats.has('eat')) EATS.forEach(e => L.marker([e.lat, e.lng], { icon: L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 30], popupAnchor: [0, -28], html: `<div class="pin eatpin" style="--c:#8a5a2b"><span>${EAT_TYPES[e.type].icon}</span></div>` }) })
-    .bindPopup(`<div class="popup"><h4>${esc(e.name)}</h4><div style="font-size:12.5px;color:var(--muted);line-height:1.4">${esc(tx(EAT_TYPES[e.type]))} · ${e.price}<br>${t('tryDish')}: ${esc(e.try)}</div><button data-eatgo="${e.id}">${t('openMaps')} ›</button></div>`).addTo(markersLayer));
-  const om = offMeta();
-  $('#map-ui').innerHTML = `<div class="legend"><button class="offpill ${om && om.done ? 'ok' : ''}" data-offgo>${om && om.done ? '✅ ' + t('offMap') : '⬇ ' + t('offMap')}</button>${Object.entries(CATS).map(([k, c]) => `<button class="${hiddenCats.has(k) ? 'off' : ''}" data-lc="${k}"><i style="background:${c.color}"></i>${esc(tx(c))}</button>`).join('')}<button class="${hiddenCats.has('eat') ? 'off' : ''}" data-lc="eat"><i style="background:#8a5a2b"></i>🍴 ${t('eat')}</button></div>`;
-  $('#map-ui [data-offgo]').onclick = () => { showTab('info'); setTimeout(() => { const f = $('#off-card'); if (f) { $('#s-info').scrollTo({ top: f.offsetTop - 20, behavior: 'smooth' }); f.classList.add('flash'); setTimeout(() => f.classList.remove('flash'), 1600); } }, 250); };
-  $('#map-ui').querySelectorAll('[data-lc]').forEach(b => b.onclick = () => { const k = b.dataset.lc; hiddenCats.has(k) ? hiddenCats.delete(k) : hiddenCats.add(k); showAllPins(); });
+  if (!map) return;
+  routeMode = false; MPTS = null;
+  routeLayer.clearLayers();
+  renderMapUI(); renderPins(); renderBottom();
 }
 function focusPlace(p) {
   initMap();
-  hiddenCats.delete(p.cat); showAllPins();
-  map.flyTo([p.lat, p.lng], 17, { duration: 1.2 });
-  markersLayer.eachLayer(m => { const ll = m.getLatLng(); if (ll.lat === p.lat && ll.lng === p.lng) setTimeout(() => m.openPopup(), 1300); });
+  if (!mapOn.has(p.cat)) { mapOn.add(p.cat); saveOn(); }
+  if (mustOnly && !MAP_MUST.includes(p.id)) mustOnly = false;
+  showAllPins();
+  const x = mapPoints().find(y => y.key === p.id);
+  map.once('moveend', () => selectPt(x));
+  map.flyTo([p.lat, p.lng], p.cat === 'trip' ? 13 : 16, { duration: 1.2 });
 }
 function showRoute(it) {
   initMap();
+  clearSel(); routeMode = true; renderBottom();
   routeLayer.clearLayers(); markersLayer.clearLayers();
   const all = [];
   it.plan.forEach((d, di) => {
