@@ -358,6 +358,17 @@ function nextStopInfo() {
 function renderNear() {
   const box = $('#h-near'); if (!box) return;
   const nx = nextStopInfo();
+  // Stessa scheda di prima: aggiorno solo distanza e stato, senza ridisegnare (niente lampeggio)
+  const np = !nx ? nearestPlace() : null;
+  const kp = nx && !nx.done ? nx.p : np && np.d <= 3000 ? np.p : null;
+  const kd = kp && state.me ? dist(state.me, kp) : null;
+  const key = !nx && !kp ? 'none' : (nx ? (nx.done ? 'done' : 'it' + nx.di + '-' + nx.si) : 'near') + ':' + (kp ? kp.id : '') + ':' + (kd !== null) + ':' + (kd !== null && kd < CHECK_RADIUS) + ':' + state.lang;
+  if (box.dataset.key === key && box.firstElementChild) {
+    const sp = box.querySelector('.nc-tx span');
+    if (sp && kd !== null) sp.textContent = fmtDist(kd) + (kd < CHECK_RADIUS ? '' : ' · 🚶 ' + walkMin(kd) + ' ' + t('min'));
+    return;
+  }
+  box.dataset.key = key;
   if (nx && !nx.done) {
     const d = state.me ? dist(state.me, nx.p) : null;
     const here = d !== null && d < CHECK_RADIUS;
@@ -721,13 +732,20 @@ async function fetchLatest() {
   if (!r.ok) throw new Error(r.status);
   return r.json();
 }
+function refreshVer() {
+  document.querySelectorAll('[data-ver]').forEach(b => {
+    const u = !!state.update;
+    b.classList.toggle('upd', u);
+    b.textContent = b.classList.contains('vbtn') ? (u ? t('updAvail') : t('checkUpd')) : `v${APP_VERSION} · ${u ? t('updAvail') : '⟳ ' + t('checkUpd')}`;
+  });
+}
 async function checkUpdate(manual) {
   if (!UPDATE_URL) { if (manual) toast(t('updNotCfg')); return; }
   try {
     const j = await fetchLatest();
     state.latest = j;
     state.update = j.version && cmpVer(j.version, APP_VERSION) > 0 ? j : null;
-    renderHome(); renderInfo();
+    refreshVer();
     if (state.update) showUpdateDialog(j); else if (manual) toast(t('updNone'));
   } catch (e) { if (manual) toast(t('updErr')); }
 }
