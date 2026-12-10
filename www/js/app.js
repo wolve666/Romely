@@ -574,7 +574,9 @@ function showAllPins() {
   PLACES.filter(p => !hiddenCats.has(p.cat)).forEach(p => L.marker([p.lat, p.lng], { icon: pinIcon(p) }).bindPopup(popupHtml(p)).addTo(markersLayer));
   if (!hiddenCats.has('eat')) EATS.forEach(e => L.marker([e.lat, e.lng], { icon: L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 30], popupAnchor: [0, -28], html: `<div class="pin eatpin" style="--c:#8a5a2b"><span>${EAT_TYPES[e.type].icon}</span></div>` }) })
     .bindPopup(`<div class="popup"><h4>${esc(e.name)}</h4><div style="font-size:12.5px;color:var(--muted);line-height:1.4">${esc(tx(EAT_TYPES[e.type]))} · ${e.price}<br>${t('tryDish')}: ${esc(e.try)}</div><button data-eatgo="${e.id}">${t('openMaps')} ›</button></div>`).addTo(markersLayer));
-  $('#map-ui').innerHTML = `<div class="legend">${Object.entries(CATS).map(([k, c]) => `<button class="${hiddenCats.has(k) ? 'off' : ''}" data-lc="${k}"><i style="background:${c.color}"></i>${esc(tx(c))}</button>`).join('')}<button class="${hiddenCats.has('eat') ? 'off' : ''}" data-lc="eat"><i style="background:#8a5a2b"></i>🍴 ${t('eat')}</button></div>`;
+  const om = offMeta();
+  $('#map-ui').innerHTML = `<div class="legend"><button class="offpill ${om && om.done ? 'ok' : ''}" data-offgo>${om && om.done ? '✅ ' + t('offMap') : '⬇ ' + t('offMap')}</button>${Object.entries(CATS).map(([k, c]) => `<button class="${hiddenCats.has(k) ? 'off' : ''}" data-lc="${k}"><i style="background:${c.color}"></i>${esc(tx(c))}</button>`).join('')}<button class="${hiddenCats.has('eat') ? 'off' : ''}" data-lc="eat"><i style="background:#8a5a2b"></i>🍴 ${t('eat')}</button></div>`;
+  $('#map-ui [data-offgo]').onclick = () => { showTab('info'); setTimeout(() => { const f = $('#off-card'); if (f) { $('#s-info').scrollTo({ top: f.offsetTop - 20, behavior: 'smooth' }); f.classList.add('flash'); setTimeout(() => f.classList.remove('flash'), 1600); } }, 250); };
   $('#map-ui').querySelectorAll('[data-lc]').forEach(b => b.onclick = () => { const k = b.dataset.lc; hiddenCats.has(k) ? hiddenCats.delete(k) : hiddenCats.add(k); showAllPins(); });
 }
 function focusPlace(p) {
@@ -612,7 +614,8 @@ function renderInfo() {
   const head = (icon, color, title, id = '') => `<h3 ${id ? `id="${id}"` : ''}><span class="iw" style="background:${color}">${ic(icon)}</span>${title}</h3>`;
   el.innerHTML = `<div class="topbar"><div><small>${t('transport')} · ${t('food')}</small><h2>${t('info')}</h2></div></div>
   <div class="stagger">
-    <div class="card">${head('metro', '#c0582e', t('metro'))}${METRO.map(m => `<div class="metro"><div class="l" style="background:${m.color}">${m.line}</div><div><b>${esc(tx(m.route))}</b><small>${esc(tx(m.key))}</small></div></div>`).join('')}</div>
+    <div class="card" id="off-card"></div>
+    <div class="card">${head('metro', '#c0582e', t('metro'))}${METRO.map(m => `<button class="metro press" data-ml="${m.line}"><div class="l" style="background:${m.color}">${m.line}</div><div><b>${esc(tx(m.route))}</b><small>${esc(tx(m.key))}</small><span class="mtap" style="--c:${m.color}">${t('tapStops')} ›</span></div></button>`).join('')}</div>
     <div class="card">${head('ticket', '#2f7fb5', t('tickets'))}
       <div class="tickets">${TRANSPORT.tickets.map(k => `<div class="ticket"><div class="pr">${k.price}</div><div class="nm">${k.name}</div><small>${esc(tx(k))}</small></div>`).join('')}</div>
       <div style="margin-top:14px">${TRANSPORT.tips.map(x => `<div class="tip"><span class="e">›</span><div>${esc(tx(x))}</div></div>`).join('')}</div>
@@ -627,13 +630,13 @@ function renderInfo() {
       <div class="set-row"><span>${t('version')} ${APP_VERSION}</span><button class="vbtn press ${state.update ? 'upd' : ''}" data-ver>${state.update ? t('updAvail') : t('checkUpd')}</button></div>
       <div class="set-row"><span>Romely</span><button class="vbtn press" id="i-dl">⬇ ${t('download')}</button></div>
     </div>
-    <div class="card" id="off-card"></div>
     <div class="appfoot"><img src="img/icon.png" alt=""><b>Romely</b>v${APP_VERSION} · ${t('madeWith')}</div>
   </div>`;
   el.querySelectorAll('[data-url]').forEach(a => a.onclick = e => { e.preventDefault(); openExternal(a.dataset.url); });
   $('#i-lang').onclick = openLang;
   $('#i-dl').onclick = downloadApp;
   bindVer(el);
+  el.querySelectorAll('[data-ml]').forEach(b => b.onclick = () => openMetro(b.dataset.ml));
   renderEats(); renderOffCard();
 }
 
@@ -677,15 +680,43 @@ function openGuide(key) {
   draw();
 }
 
+/* ---------- Fermate metro ---------- */
+function openMetro(line) {
+  const m = METRO.find(x => x.line === line), segs = METRO_STOPS[line]; if (!m || !segs) return;
+  const col = l => (METRO.find(x => x.line === l) || {}).color;
+  const stop = ([name, ps, x], i, arr) => `<button class="mstop press ${ps && ps.length ? 'big' : ''}" data-ms="${esc(name)}">
+      <span class="dot ${i === 0 || i === arr.length - 1 ? 'end' : ''}"></span>
+      <div><b>${esc(name)}${x ? ` <span class="mx" style="background:${col(x)}">${x}</span>` : ''}</b>
+      ${ps && ps.length ? `<small>${ps.map(id => P(id)).filter(Boolean).map(p => `<span class="mp" data-mp="${p.id}">${CATS[p.cat].icon} ${esc(tx(p.name))}</span>`).join('')}</small>` : ''}</div>
+      ${ic('nav', 'ic')}</button>`;
+  const main = segs[0], branches = segs.slice(1);
+  const { ov } = overlay(`<div class="scroll">
+      <div class="bar">${backBtn()}<h2>${t('metro')} ${line} · ${t('stopsT')}</h2></div>
+      <div style="padding:8px 18px 30px">
+        <p class="serif" style="font-size:19px;line-height:1.4;font-style:italic;margin:10px 0 14px">${esc(tx(m.route))}</p>
+        <div class="note" style="margin:0 0 14px">${t('metroHelp')}</div>
+        <div class="card mline" style="--c:${m.color};padding:8px 14px">${main.map(stop).join('')}</div>
+        ${branches.map(([to, st]) => `<div class="section-title"><h3><small>${t('branch')}</small>→ ${esc(to)}</h3></div><div class="card mline" style="--c:${m.color};padding:8px 14px">${st.map(stop).join('')}</div>`).join('')}
+      </div></div>`);
+  ov.querySelectorAll('[data-mp]').forEach(b => b.onclick = e => { e.stopPropagation(); openPlace(b.dataset.mp); });
+  ov.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => openExternal('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('Metro ' + b.dataset.ms + ' Roma')));
+}
+
 /* ---------- Mappa offline ---------- */
 function renderOffCard() {
   const el = $('#off-card'); if (!el) return;
   const m = offMeta();
   const mb = b => Math.round(b / 1048576) + ' MB';
   el.innerHTML = `<h3><span class="iw" style="background:#2f7fb5">${ic('map')}</span>${t('offMap')}</h3>
-    <div style="font-size:14.5px;line-height:1.5;color:var(--muted)">${t('offDesc')}</div>
+    <div style="font-size:15px;line-height:1.5;margin-bottom:10px">${t('offDesc')}</div>
+    <ul class="offsteps">
+      <li>📶 ${t('offS1')}</li>
+      <li>🗺️ ${t('offS2')}</li>
+      <li>✈️ ${t('offS3')}</li>
+    </ul>
+    <div class="note" style="margin:6px 0 0">${t('offNote')}</div>
     <div id="off-st" style="margin-top:12px">${m && m.done
-      ? `<div class="set-row"><span>✅ ${t('offReady')} · ${mb(m.bytes)}</span><button class="vbtn press" id="off-del">${t('offDel')}</button></div>`
+      ? `<div class="offok">✅ <div><b>${t('offReady')}</b><small>${t('offActive')} · ${mb(m.bytes)}</small></div><button class="vbtn press" id="off-del">${t('offDel')}</button></div>`
       : `<button class="btn press" id="off-dl" style="width:100%">⬇ ${t('offDl')}</button>`}</div>`;
   const dl = el.querySelector('#off-dl');
   if (dl) dl.onclick = async () => {
@@ -697,6 +728,8 @@ function renderOffCard() {
     } catch (e) { toast(t('offErr')); }
     renderOffCard();
   };
+  const pill = $('#map-ui .offpill');
+  if (pill) { pill.classList.toggle('ok', !!(m && m.done)); pill.textContent = (m && m.done ? '✅ ' : '⬇ ') + t('offMap'); }
   const del = el.querySelector('#off-del');
   if (del) del.onclick = async () => { await offDelete(); reloadBaseLayer(); renderOffCard(); };
 }

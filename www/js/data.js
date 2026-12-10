@@ -750,3 +750,27 @@ const GUIDES = {
       { name: 'Piazza Navona a Natale', type: 'event', lat: 41.8992, lng: 12.4731, d: { it: 'Da dicembre all’Epifania: bancarelle, giostra e la Befana.', en: 'December to Epiphany: stalls, a carousel and the Befana.' } },
     ] },
 };
+
+// Fermate metro (ordine da capolinea a capolinea). p = luoghi dell'app vicini, x = interscambio.
+const METRO_STOPS = {
+  A: [[
+    ['Battistini'], ['Cornelia'], ['Baldo degli Ubaldi'], ['Valle Aurelia'], ['Cipro', ['sanpietro']], ['Ottaviano', ['sanpietro', 'castel']],
+    ['Lepanto', ['castel']], ['Flaminio', ['popolo', 'borghese']], ['Spagna', ['spagna', 'borghese']], ['Barberini', ['trevi']], ['Repubblica'],
+    ['Termini', ['smaggiore'], 'B'], ['Vittorio Emanuele', ['smaggiore']], ['Manzoni'], ['San Giovanni', ['laterano'], 'C'], ['Re di Roma'], ['Ponte Lungo'],
+    ['Furio Camillo'], ['Colli Albani'], ['Arco di Travertino'], ['Porta Furba'], ['Numidio Quadrato'], ['Lucio Sestio'], ['Giulio Agricola'],
+    ['Subaugusta'], ['Cinecittà'], ['Anagnina'],
+  ]],
+  B: [[
+    ['Laurentina'], ['EUR Fermi'], ['EUR Palasport'], ['EUR Magliana'], ['Marconi'], ['Basilica San Paolo'], ['Garbatella'],
+    ['Piramide', ['piramide', 'testaccio', 'aventino', 'ostia']], ['Circo Massimo', ['circo', 'aventino', 'bocca', 'caracalla']],
+    ['Colosseo', ['colosseo', 'foro', 'palatino'], 'C'], ['Cavour', ['monti', 'vincoli']], ['Termini', ['smaggiore'], 'A'],
+    ['Castro Pretorio'], ['Policlinico'], ['Bologna'],
+  ], ['Rebibbia', [['Tiburtina'], ['Quintiliani'], ['Monti Tiburtini'], ['Pietralata'], ['Santa Maria del Soccorso'], ['Ponte Mammolo'], ['Rebibbia']]],
+     ['Jonio (B1)', [['Sant\'Agnese/Annibaliano'], ['Libia'], ['Conca d\'Oro'], ['Jonio']]]],
+  C: [[
+    ['Monte Compatri-Pantano'], ['Graniti'], ['Finocchio'], ['Bolognetta'], ['Borghesiana'], ['Due Leoni-Fontana Candida'], ['Grotte Celoni'],
+    ['Torre Gaia'], ['Torre Angela'], ['Torrenova'], ['Giardinetti'], ['Torre Maura'], ['Torre Spaccata'], ['Alessandrino'], ['Parco di Centocelle'],
+    ['Mirti'], ['Gardenie'], ['Teano'], ['Malatesta'], ['Pigneto'], ['Lodi'], ['San Giovanni', ['laterano'], 'A'], ['Porta Metronia', ['caracalla', 'clemente']],
+    ['Colosseo-Fori Imperiali', ['colosseo', 'foro', 'monti'], 'B'],
+  ]],
+};

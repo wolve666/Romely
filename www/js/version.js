@@ -1,4 +1,4 @@
 // Versione dell'app (formato 0.0.0) e indirizzo del file che descrive l'ultima versione disponibile.
 // UPDATE_URL deve puntare a un JSON come: {"version":"0.2.0","apk":"https://.../romely-0.2.0.apk","notes":"..."}
-const APP_VERSION = '0.3.3';
+const APP_VERSION = '0.4.0';
 const UPDATE_URL = 'https://github.com/wolve666/Romely/releases/latest/download/latest.json';

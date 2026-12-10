@@ -399,3 +399,32 @@ nav#tabs button{font-size:10px}
 .guide{position:relative;height:96px;border-radius:22px;background:linear-gradient(140deg,var(--c),color-mix(in srgb,var(--c) 60%,#000));color:#fff;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;padding:12px;text-align:left;box-shadow:var(--shadow);overflow:hidden}
 .guide span{position:absolute;top:8px;right:10px;font-size:30px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.25))}
 .guide b{font-size:13.5px;line-height:1.2}
+/* 0.4.0: fermate metro e mappa offline */
+button.metro{width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);color:inherit;font:inherit;cursor:pointer}
+button.metro:first-of-type{border-top:0}
+.metro .mtap{display:inline-block;margin-top:7px;font-size:12.5px;font-weight:700;color:#fff;background:var(--c);padding:4px 11px;border-radius:999px;box-shadow:0 3px 10px color-mix(in srgb,var(--c) 40%,transparent)}
+.mline{position:relative}
+.mstop{position:relative;width:100%;display:flex;align-items:center;gap:14px;padding:10px 0 10px 4px;background:none;border:0;color:inherit;font:inherit;text-align:left}
+.mstop::before{content:"";position:absolute;left:12px;top:0;bottom:0;width:5px;background:var(--c);border-radius:3px}
+.mline .mstop:first-child::before{top:50%}.mline .mstop:last-child::before{bottom:50%}
+.mstop .dot{position:relative;z-index:1;flex:0 0 19px;height:19px;border-radius:50%;background:var(--card);border:4px solid var(--c)}
+.mstop .dot.end{background:var(--c)}
+.mstop.big .dot{flex-basis:23px;height:23px;margin-left:-2px}
+.mstop>div{flex:1;min-width:0}
+.mstop b{font-size:15px;display:flex;align-items:center;gap:6px}
+.mstop.big b{font-size:16px}
+.mstop small{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.mstop .mp{font-size:12px;background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:3px 9px}
+.mstop .mx{font-size:11px;color:#fff;font-weight:800;border-radius:6px;padding:1px 6px}
+.mstop .ic{width:18px;height:18px;opacity:.45;flex:0 0 auto}
+.offsteps{margin:0;padding-left:22px;font-size:14px;line-height:1.5}
+.offsteps li{margin:5px 0}.offsteps b{font-weight:600}
+.offok{display:flex;align-items:center;gap:12px;background:color-mix(in srgb,#3c8d5a 12%,transparent);border-radius:16px;padding:10px 12px;font-size:20px}
+.offok>div{flex:1}.offok b{display:block;font-size:14.5px}.offok small{display:block;font-size:12.5px;color:var(--muted)}
+.legend .offpill{background:#2f7fb5;color:#fff}
+.legend .offpill.ok{background:var(--glass);color:inherit}
+#off-card.flash{animation:offflash 1.6s ease}
+@keyframes offflash{0%,100%{box-shadow:var(--shadow)}30%,70%{box-shadow:0 0 0 4px #2f7fb5}}
+.metro .mtap{display:table}
+.offsteps{list-style:none;padding-left:0}
+.offsteps li{display:flex;gap:8px}
