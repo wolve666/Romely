@@ -9,7 +9,9 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import androidx.activity.result.ActivityResult;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -62,20 +64,16 @@ public class ApkUpdaterPlugin extends Plugin {
                         }
                     }
                 }
+                if (total > 0 && apk.length() != total) throw new Exception("download incompleto");
                 getActivity().runOnUiThread(() -> {
-                    try {
-                        if (Build.VERSION.SDK_INT >= 26 && !getContext().getPackageManager().canRequestPackageInstalls()) {
-                            Intent s = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getContext().getPackageName()));
-                            s.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                            getContext().startActivity(s);
-                        }
-                        Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", apk);
-                        Intent i = new Intent(Intent.ACTION_VIEW);
-                        i.setDataAndType(uri, "application/vnd.android.package-archive");
-                        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                        getContext().startActivity(i);
-                        call.resolve();
-                    } catch (Exception e) { call.reject(e.getMessage()); }
+                    // Senza il permesso "installa app sconosciute" apro prima le impostazioni:
+                    // l'installatore parte solo quando l'utente torna con il permesso dato.
+                    if (Build.VERSION.SDK_INT >= 26 && !getContext().getPackageManager().canRequestPackageInstalls()) {
+                        Intent s = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getContext().getPackageName()));
+                        startActivityForResult(call, s, "afterPermission");
+                        return;
+                    }
+                    launchInstaller(call);
                 });
             } catch (Exception e) {
                 call.reject(e.getMessage());
@@ -83,5 +81,28 @@ public class ApkUpdaterPlugin extends Plugin {
                 if (conn != null) conn.disconnect();
             }
         }).start();
+    }
+
+    @ActivityCallback
+    private void afterPermission(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (Build.VERSION.SDK_INT >= 26 && !getContext().getPackageManager().canRequestPackageInstalls()) {
+            call.reject("permesso");
+            return;
+        }
+        launchInstaller(call);
+    }
+
+    private void launchInstaller(PluginCall call) {
+        try {
+            File apk = new File(new File(getContext().getCacheDir(), "update"), "update.apk");
+            if (!apk.exists()) { call.reject("file mancante"); return; }
+            Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", apk);
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            getActivity().startActivity(i);
+            call.resolve();
+        } catch (Exception e) { call.reject(e.getMessage()); }
     }
 }

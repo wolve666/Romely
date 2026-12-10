@@ -770,7 +770,7 @@ function showUpdateDialog(j) {
       d.querySelector('#pgt').textContent = `${t('downloading')} ${pct}%`;
     });
     try { await U.downloadAndInstall({ url: j.apk }); close(); }
-    catch (e) { toast(t('updErr')); d.querySelector('#acts').style.display = ''; d.querySelector('#pg').style.display = 'none'; }
+    catch (e) { toast(String(e && e.message).includes('permesso') ? t('updPerm') : t('updErr')); d.querySelector('#acts').style.display = ''; d.querySelector('#pg').style.display = 'none'; }
     finally { h.remove(); }
   };
 }
