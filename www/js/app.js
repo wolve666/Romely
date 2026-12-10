@@ -5,8 +5,18 @@ const Cap = window.Capacitor;
 const isNative = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
 const Plugins = (Cap && Cap.Plugins) || {};
 
+// Lingua: scelta salvata, altrimenti quella del telefono, altrimenti inglese.
+function phoneLang() {
+  const codes = LANGS.map(l => l.code);
+  const list = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || ''];
+  for (const raw of list) {
+    const c = String(raw).toLowerCase().split(/[-_]/)[0];
+    if (codes.includes(c)) return c;
+  }
+  return 'en';
+}
 const state = {
-  lang: localStorage.getItem('lang') || 'it',
+  lang: (LANGS.some(l => l.code === localStorage.getItem('lang')) && localStorage.getItem('lang')) || phoneLang(),
   tab: 'home',
   cat: 'all',
   q: '',
