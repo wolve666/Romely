@@ -112,34 +112,65 @@ async function placeGallery(p) {
       if (it.type !== 'image' || !it.srcset || !it.srcset.length) continue;
       const src = it.srcset[it.srcset.length - 1].src;
       if (/\.svg|logo|icon|map|plan|flag|coat_of_arms|locator/i.test(src)) continue;
-      out.push({ src: (src.startsWith('//') ? 'https:' : '') + src, file: (it.title || '').replace(/^File:/, '') });
+      out.push({ src: (src.startsWith('//') ? 'https:' : '') + src.replace(/\/\d+px-/, '/960px-'), file: (it.title || '').replace(/^File:/, '') });
       if (out.length >= 7) break;
     }
   } catch (e) {}
   if (out.length) { imgCache[key] = out; saveImgCache(); }
   return out;
 }
+// Wikimedia serve solo misure standard: scelgo la più piccola che basta per il riquadro
+// (le miniature pesano 5-10 volte meno della foto a 960px).
+const IMG_STEPS = [250, 330, 500, 960];
+function sizedSrc(src, el) {
+  if (!/\/\d+px-/.test(src)) return src;
+  const need = (el.clientWidth || 360) * Math.min(window.devicePixelRatio || 2, 2) * 0.8;
+  const w = IMG_STEPS.find(x => x >= need) || 960;
+  return src.replace(/\/\d+px-/, '/' + w + 'px-');
+}
+// Foto già scaricate in questa sessione: si mostrano subito, senza dissolvenza né lampeggio
+const seenImg = new Set();
 // Riempie i riquadri foto in modo pigro.
 const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => {
-  if (e.isIntersecting) { io.unobserve(e.target); fillPh(e.target); }
-}), { rootMargin: '200px' }) : null;
-async function fillPh(el) {
+  // Le schede non aperte non scaricano foto finché non le apri
+  if (e.isIntersecting && !e.target.closest('.screen:not(.active)')) { io.unobserve(e.target); e.target.dataset.f = 1; fillPh(e.target); }
+}), { rootMargin: '300px' }) : null;
+function wakePh(root) { if (io) root.querySelectorAll('.ph[data-pid]:not([data-f])').forEach(el => { io.unobserve(el); io.observe(el); }); }
+function fillPh(el) {
   const p = P(el.dataset.pid); if (!p) return;
-  const src = await placeImage(p); if (!src) return;
-  setImg(el, src);
+  const k = 'h2:' + p.id;
+  if (imgCache[k]) return setImg(el, imgCache[k]);
+  placeImage(p).then(src => src && setImg(el, src));
 }
 function setImg(el, src) {
-  const img = el.querySelector('img');
-  img.onload = () => { img.classList.add('ok'); el.style.animation = 'none'; };
-  // Wikimedia serve solo misure standard: se una misura fallisce riprovo con una più piccola
-  img.onerror = () => { const n = img.src.replace('/960px-', '/500px-').replace('/1280px-', '/960px-'); if (n !== img.src) img.src = n; };
+  const img = el.querySelector('img'); if (!img) return;
+  src = sizedSrc(src, el);
+  img.decoding = 'async';
+  const show = () => { img.classList.add('ok'); el.classList.add('done'); seenImg.add(img.src); };
+  if (seenImg.has(src)) img.classList.add('now');
+  img.onload = () => { if (img.decode) img.decode().then(show, show); else show(); };
+  // Se una misura manca riprovo con una più piccola, poi con la 960
+  img.onerror = () => {
+    const m = img.src.match(/\/(\d+)px-/); if (!m) return;
+    const cur = +m[1], i = IMG_STEPS.indexOf(cur);
+    const n = i > 0 ? IMG_STEPS[i - 1] : cur === 960 ? 0 : 960;
+    if (n && !img.dataset['t' + n]) { img.dataset['t' + n] = 1; img.src = img.src.replace(/\/\d+px-/, '/' + n + 'px-'); }
+  };
   img.src = src;
+  if (img.complete && img.naturalWidth) { img.classList.add('now'); show(); }
 }
 function ph(p, extra = '') {
   const c = CATS[p.cat];
   return `<div class="ph" data-pid="${p.id}" style="--c:${c.color}" ${extra}><img alt=""><div class="ico">${c.icon}</div></div>`;
 }
-function hydrate(root) { root.querySelectorAll('.ph[data-pid]').forEach(el => io ? io.observe(el) : fillPh(el)); }
+function hydrate(root) {
+  root.querySelectorAll('.ph[data-pid]').forEach(el => {
+    // Foto già viste: le rimetto subito, così rifacendo una lista (ricerca, preferiti) non lampeggia nulla
+    const p = P(el.dataset.pid), c = p && imgCache['h2:' + p.id];
+    if (c && seenImg.has(sizedSrc(c, el))) { el.dataset.f = 1; setImg(el, c); }
+    else if (io) io.observe(el); else fillPh(el);
+  });
+}
 
 /* ---------- Utilità ---------- */
 function dist(a, b) {
@@ -187,6 +218,7 @@ function showTab(k) {
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === 's-' + k));
   $('#tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === k));
   moveInd();
+  const sc = $('#s-' + k); if (sc) wakePh(sc);
   if (k === 'map') initMap();
 }
 
@@ -201,7 +233,7 @@ function renderHome() {
   el.innerHTML = `
     <div class="hero">
       ${HERO_IDS.map((id, i) => `<div class="slide ${i ? '' : 'on'}">${ph(P(id))}</div>`).join('')}
-      <div class="top"><div class="brand"><img src="img/icon.png" alt=""><b>Romely</b></div>
+      <div class="top"><div class="brand"><img src="img/icon.webp" alt=""><b>Romely</b></div>
         <button class="glass-btn press" id="h-lang">${lang.flag} ${state.lang.toUpperCase()}</button></div>
       <div class="txt">
         <div class="greet">${greeting()}</div>
@@ -268,8 +300,10 @@ function startHero() {
     const cap = $('#h-cap'); if (cap) cap.textContent = tx(P(HERO_IDS[i]).name);
   }, 6000);
 }
-async function fillPhStatic(el, p) {
-  const src = await placeImage(p); if (src) setImg(el, src);
+function fillPhStatic(el, p) {
+  const k = 'h2:' + p.id;
+  if (imgCache[k]) return setImg(el, imgCache[k]);
+  placeImage(p).then(src => src && setImg(el, src));
 }
 
 /* ---------- Esplora ---------- */
@@ -541,12 +575,36 @@ function hasWebGL() { try { const c = document.createElement('canvas'); return !
 function baseLayer() {
   const attribution = '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
   $('#s-map').classList.toggle('map-dark', mapIsDark());
-  if (window.maplibregl && L.maplibreGL && hasWebGL()) {
-    const name = mapIsDark() ? 'dark' : 'liberty';
-    mapStyleFor(name).then(style => { tiles = L.maplibreGL({ style, attribution, maxZoom: 19 }).addTo(map); });
+  if (hasWebGL()) {
+    const name = mapIsDark() ? 'dark' : 'liberty', gen = ++baseGen;
+    loadMapLibre().then(() => {
+      if (!window.maplibregl || !L.maplibreGL) return osmLayer();
+      return mapStyleFor(name).then(style => {
+        if (gen !== baseGen || !map) return;
+        // Sui telefoni con schermo molto denso (es. 3,5x) disegno la mappa a 2x: identica a vista, molto più fluida
+        tiles = L.maplibreGL({ style, attribution, maxZoom: 19, pixelRatio: Math.min(window.devicePixelRatio || 1, 2), fadeDuration: 150 }).addTo(map);
+      });
+    }).catch(() => { if (gen === baseGen) osmLayer(); });
     return null;
   }
-  return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+  return osmLayer();
+}
+let baseGen = 0;
+function osmLayer() {
+  tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+  return tiles;
+}
+// La libreria della mappa (oltre 1 MB) si carica solo quando apri la Mappa, non all'avvio
+let mlLoad = null;
+function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
+function loadMapLibre() {
+  if (window.maplibregl && L.maplibreGL) return Promise.resolve();
+  if (!mlLoad) {
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'lib/maplibre-gl.css'; document.head.appendChild(css);
+    mlLoad = loadScript('lib/maplibre-gl.js').then(() => loadScript('lib/leaflet-maplibre-gl.js')).then(() => { if (window.offRegisterProtocol) offRegisterProtocol(); });
+    mlLoad.catch(() => { mlLoad = null; });
+  }
+  return mlLoad;
 }
 // Dopo un download o una cancellazione della mappa offline ricarico lo stile
 function reloadBaseLayer() { if (!map) return; if (tiles) { map.removeLayer(tiles); tiles = null; } const l = baseLayer(); if (l) tiles = l; }
@@ -590,16 +648,21 @@ function pnIcon(x, sel, lab) {
   const m = lMeta(x.k), z = map.getZoom();
   const size = sel ? 'sel' : isMust(x) ? 'big' : (x.p && x.k !== 'trip') || z >= 15 ? '' : 'sm';
   const sub = x.k === 'trip' ? goTxt(x.p) : '';
-  return L.divIcon({ className: '', iconSize: [0, 0], iconAnchor: [0, 0],
-    html: `<div class="pn ${size}" style="--c:${m.color}"><div class="d">${ptIcon(x)}</div>${lab ? `<div class="n">${esc(ptName(x))}${sub ? `<small>${esc(sub)}</small>` : ''}</div>` : ''}</div>` });
+  return `<div class="pn ${size}" style="--c:${m.color}"><div class="d">${ptIcon(x)}</div>${lab ? `<div class="n">${esc(ptName(x))}${sub ? `<small>${esc(sub)}</small>` : ''}</div>` : ''}</div>`;
 }
+// Pin già sulla mappa, per chiave: ad ogni zoom o spostamento cambio solo quelli diversi
+// (prima li ricreavo tutti, ed era la causa del lag con tanti filtri accesi)
+const pinCache = new Map();
+let groupPin = null;
+function clearPins() { markersLayer.clearLayers(); pinCache.clear(); groupPin = null; }
 function renderPins() {
   if (!map || routeMode) return;
-  markersLayer.clearLayers();
   const z = map.getZoom(), pts = visiblePts();
+  // Disegno solo i pin nella zona visibile (più un margine)
+  const vb = map.getBounds().pad(0.4);
   // Da lontano i luoghi di Roma diventano un gruppo con il numero
   const grouped = z < 11.5 ? pts.filter(x => dist(ROME, x) < 9000) : [];
-  const shown = pts.filter(x => !grouped.includes(x));
+  const shown = pts.filter(x => !grouped.includes(x) && (x.key === selKey || vb.contains([x.lat, x.lng])));
   // Nomi accanto ai pin senza sovrapposizioni: prima il selezionato, poi i più importanti
   const want = x => x.key === selKey || isMust(x) || x.k === 'trip' || z >= 16;
   const rank = x => x.key === selKey ? 0 : isMust(x) ? 1 : x.k === 'trip' ? 2 : 3;
@@ -610,11 +673,20 @@ function renderPins() {
     if (boxes.some(o => bx[0] < o[2] && bx[2] > o[0] && bx[1] < o[3] && bx[3] > o[1])) return;
     boxes.push(bx); labelled.add(x.key);
   });
+  const keep = new Set();
   shown.forEach(x => {
-    const sel = x.key === selKey;
-    L.marker([x.lat, x.lng], { icon: pnIcon(x, sel, labelled.has(x.key)), zIndexOffset: sel ? 2000 : isMust(x) ? 500 : 0 }).on('click', () => selectPt(x)).addTo(markersLayer);
+    const sel = x.key === selKey, html = pnIcon(x, sel, labelled.has(x.key)), old = pinCache.get(x.key);
+    keep.add(x.key);
+    if (old && old.html === html) return;
+    if (old) markersLayer.removeLayer(old.m);
+    // Un pin che cambia solo aspetto non rifà l'animazione di entrata
+    const icon = L.divIcon({ className: old ? 'pn-still' : '', iconSize: [0, 0], iconAnchor: [0, 0], html });
+    const m = L.marker([x.lat, x.lng], { icon, zIndexOffset: sel ? 2000 : isMust(x) ? 500 : 0 }).on('click', () => selectPt(x)).addTo(markersLayer);
+    pinCache.set(x.key, { m, html });
   });
-  if (grouped.length) L.marker([ROME.lat, ROME.lng], { zIndexOffset: 1500, icon: L.divIcon({ className: '', iconSize: [0, 0], iconAnchor: [0, 0], html: `<div class="mcl">${grouped.length}</div>` }) })
+  pinCache.forEach((o, k) => { if (!keep.has(k)) { markersLayer.removeLayer(o.m); pinCache.delete(k); } });
+  if (groupPin) { markersLayer.removeLayer(groupPin); groupPin = null; }
+  if (grouped.length) groupPin = L.marker([ROME.lat, ROME.lng], { zIndexOffset: 1500, icon: L.divIcon({ className: '', iconSize: [0, 0], iconAnchor: [0, 0], html: `<div class="mcl">${grouped.length}</div>` }) })
     .on('click', () => map.flyTo([ROME.lat, ROME.lng], 14, { duration: 1 })).addTo(markersLayer);
 }
 function fitTrips() {
@@ -794,7 +866,7 @@ function initMap() {
   };
   let mt = null;
   map.on('zoomend', () => { renderPins(); });
-  map.on('moveend', () => { clearTimeout(mt); mt = setTimeout(() => { if (!selKey) renderBottom(); }, 200); });
+  map.on('moveend', () => { clearTimeout(mt); mt = setTimeout(() => { renderPins(); if (!selKey) renderBottom(); }, 200); });
   map.on('click', () => { if (selKey) clearSel(); const r = $('#mres'); if (r) { r.innerHTML = ''; mapQ = ''; const q = $('#mq'); if (q) { q.value = ''; q.blur(); } } });
   showAllPins();
   updateMeMarker();
@@ -804,7 +876,7 @@ let routeBackFn = null;
 function showAllPins() {
   if (!map) return;
   routeMode = false; MPTS = null;
-  routeLayer.clearLayers();
+  routeLayer.clearLayers(); clearPins();
   renderMapUI(); renderPins(); renderBottom();
 }
 function focusPlace(p) {
@@ -819,7 +891,7 @@ function focusPlace(p) {
 function showRoute(it) {
   initMap();
   clearSel(); routeMode = true; renderBottom();
-  routeLayer.clearLayers(); markersLayer.clearLayers();
+  routeLayer.clearLayers(); clearPins();
   const all = [];
   it.plan.forEach((d, di) => {
     const col = DAY_COLORS[di % DAY_COLORS.length];
@@ -862,7 +934,7 @@ function renderInfo() {
       <div class="set-row"><span>${t('version')} ${APP_VERSION}</span><button class="vbtn press ${state.update ? 'upd' : ''}" data-ver>${state.update ? t('updAvail') : t('checkUpd')}</button></div>
       <div class="set-row"><span>Romely</span><button class="vbtn press" id="i-dl">⬇ ${t('download')}</button></div>
     </div>
-    <div class="appfoot"><img src="img/icon.png" alt=""><b>Romely</b>v${APP_VERSION} · ${t('madeWith')}</div>
+    <div class="appfoot"><img src="img/icon.webp" alt=""><b>Romely</b>v${APP_VERSION} · ${t('madeWith')}</div>
   </div>`;
   el.querySelectorAll('[data-url]').forEach(a => a.onclick = e => { e.preventDefault(); openExternal(a.dataset.url); });
   $('#i-lang').onclick = openLang;

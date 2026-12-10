@@ -56,7 +56,9 @@ async function offRemoteFetch(key) {
   return r.arrayBuffer();
 }
 
-if (window.maplibregl && maplibregl.addProtocol) {
+// Registrato quando la libreria della mappa viene caricata (solo all'apertura della Mappa)
+function offRegisterProtocol() {
+  if (!window.maplibregl || !maplibregl.addProtocol) return;
   maplibregl.addProtocol('offline', async params => {
     const key = decodeURIComponent(params.url.replace('offline://', ''));
     let buf = null;
