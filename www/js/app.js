@@ -20,7 +20,7 @@ const state = {
   tab: 'home',
   cat: 'all',
   q: '',
-  favs: JSON.parse(localStorage.getItem('favs') || '[]'),
+  favs: leggi('favs', []),
   me: null,
   update: null,
   factIdx: Math.floor(Math.random() * 1000),
@@ -82,7 +82,7 @@ if (isNative && Plugins.App) {
 window.addEventListener('keydown', e => { if (e.key === 'Escape') goBack(); });
 
 /* ---------- Foto da Wikipedia (con cache) ---------- */
-const imgCache = JSON.parse(localStorage.getItem('imgCache') || '{}');
+const imgCache = leggi('imgCache', {});
 function saveImgCache() { try { localStorage.setItem('imgCache', JSON.stringify(imgCache)); } catch (e) {} }
 async function wikiJson(lang, path) {
   const r = await fetch(`https://${lang}.wikipedia.org/api/rest_v1/${path}`);

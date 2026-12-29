@@ -22,7 +22,7 @@ const offDB = (() => {
 })();
 
 const offMeta = () => { try { return JSON.parse(localStorage.getItem('offMap') || 'null'); } catch (e) { return null; } };
-let offRemote = JSON.parse(localStorage.getItem('offRemote') || 'null'); // modelli URL originali, per riempire i buchi da internet
+let offRemote = leggi('offRemote', null); // modelli URL originali, per riempire i buchi da internet
 
 function offTiles() {
   const lon2x = (l, z) => Math.floor((l + 180) / 360 * 2 ** z);
